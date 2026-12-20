@@ -2,20 +2,23 @@
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# beonux-update: Interactive and non-interactive A/B update wrapper for Beonux OS.
-# Supports "Try this update once", "Return to previous system", and "About this build"
-# while clearly stating what happens to /home personal files and app settings.
+# beonux-update: Unified A/B update wrapper shipped identically in beonux-src and beonux-upgrade.
+# Supports read-only --about ("About this build"), single-boot --try-once ("Try this update once"),
+# explicit --keep ("Keep this update"), and --return-previous ("Return to previous system").
 set -euo pipefail
 
 MODE="interactive"
 DRY_RUN=0
+EFI_DIR="${BEONUX_EFI_DIR:-/efi}"
 
 usage() {
     cat <<'EOF'
 Usage: beonux-update [OPTIONS]
-  --try-once          Stage verified A/B update with 3 boot tries (automatic rollback if unhealthy)
-  --return-previous   Switch default boot back to the previous known-good A/B slot
-  --about             Print About this build trust summary (build ID, /usr verity, recovery slot)
+  --about             Read-only About this build trust summary (build ID, /usr verity, recovery slot)
+  --try-once          Stage verified A/B update and arm a single-boot oneshot trial (reverts automatically if not kept)
+  --keep              Bless and pin the currently running trial update as the permanent default slot
+  --return-previous   Switch default boot back to the previous blessed A/B slot
+  --efi DIR           Override EFI System Partition directory (default: /efi)
   --dry-run           Preview actions without modifying system state
   -h, --help          Show this help message
 EOF
@@ -23,9 +26,11 @@ EOF
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --try-once) MODE="try-once"; shift ;;
-        --return-previous) MODE="return-previous"; shift ;;
         --about) MODE="about"; shift ;;
+        --try-once) MODE="try-once"; shift ;;
+        --keep) MODE="keep"; shift ;;
+        --return-previous) MODE="return-previous"; shift ;;
+        --efi) EFI_DIR="${2:?--efi requires a directory path}"; shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 1 ;;
@@ -44,40 +49,69 @@ show_about() {
     echo "Note: verify third-party application data compatibility separately before rolling back."
 }
 
+find_latest_trial_uki() {
+    local linux_dir="${EFI_DIR}/EFI/Linux"
+    if [ ! -d "$linux_dir" ]; then
+        return 0
+    fi
+    find "$linux_dir" -maxdepth 1 -type f \( -name 'beonux-*.efi' -o -name 'beonux_*.efi' \) \
+        ! -name 'beonux-recovery*.efi' -printf '%f\n' | sort -V | tail -n 1
+}
+
 case "$MODE" in
     about)
         show_about
         exit 0
         ;;
     try-once)
-        echo "=== Try this update once ==="
+        echo "=== Try this update once (single-boot trial) ==="
         show_about
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[dry-run] beonux-upgrade check && beonux-upgrade apply --dry-run"
+            echo "[dry-run] beonux-upgrade check && beonux-upgrade apply --no-reboot && bootctl set-oneshot <candidate-uki>"
             exit 0
         fi
-        if command -v beonux-upgrade >/dev/null 2>&1; then
-            beonux-upgrade check
-            sudo beonux-upgrade apply
-        else
+        if ! command -v beonux-upgrade >/dev/null 2>&1; then
             echo "[ERROR] beonux-upgrade binary not found." >&2
             exit 1
         fi
+        beonux-upgrade check
+        sudo beonux-upgrade apply --no-reboot
+        CANDIDATE="$(find_latest_trial_uki)"
+        if [ -n "$CANDIDATE" ] && command -v bootctl >/dev/null 2>&1; then
+            sudo bootctl set-oneshot "$CANDIDATE"
+            echo "Armed single-boot oneshot trial for ${CANDIDATE}. Next reboot will revert automatically unless you run: beonux-update --keep"
+        fi
+        exit 0
+        ;;
+    keep)
+        echo "=== Keep this update ==="
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] systemd-bless-boot good && bootctl set-default <current-uki>"
+            exit 0
+        fi
+        if command -v systemd-bless-boot >/dev/null 2>&1; then
+            sudo systemd-bless-boot good
+        fi
+        CURRENT="$(find_latest_trial_uki)"
+        if [ -n "$CURRENT" ] && command -v bootctl >/dev/null 2>&1; then
+            sudo bootctl set-default "$CURRENT"
+        fi
+        echo "Current update blessed and pinned as default."
         exit 0
         ;;
     return-previous)
         echo "=== Return to previous system ==="
         echo "Personal files in /home are preserved; check app-data compatibility if downgrading."
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[dry-run] beonux-upgrade rollback --dry-run"
+            echo "[dry-run] beonux-recovery rollback --efi ${EFI_DIR}"
             exit 0
         fi
-        if command -v beonux-upgrade >/dev/null 2>&1; then
+        if command -v beonux-recovery >/dev/null 2>&1; then
+            sudo beonux-recovery --efi "$EFI_DIR" rollback
+        elif command -v beonux-upgrade >/dev/null 2>&1; then
             sudo beonux-upgrade rollback
-        elif command -v beonux-recovery >/dev/null 2>&1; then
-            sudo beonux-recovery rollback
         else
-            echo "[ERROR] Neither beonux-upgrade nor beonux-recovery found." >&2
+            echo "[ERROR] Neither beonux-recovery nor beonux-upgrade found." >&2
             exit 1
         fi
         exit 0

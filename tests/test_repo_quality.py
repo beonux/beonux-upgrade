@@ -80,19 +80,23 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
                 self.assertIn(needle, body, f"{fname} missing {needle}")
 
     def test_beonux_update_try_once_return_previous_and_about(self):
-        """Verify beonux-update supports --try-once, --return-previous, and --about cleanly."""
+        """Verify beonux-update supports --about, --try-once, --keep, and --return-previous cleanly."""
         import subprocess
 
         upd = Path(ROOT, "bin/beonux-update")
         for args, needle in (
             (["--help"], "--try-once"),
             (["--about"], "Personal files in /home remain intact"),
-            (["--try-once", "--dry-run"], "[dry-run] beonux-upgrade check"),
-            (["--return-previous", "--dry-run"], "[dry-run] beonux-upgrade rollback"),
+            (["--try-once", "--dry-run"], "bootctl set-oneshot"),
+            (["--keep", "--dry-run"], "systemd-bless-boot good"),
+            (["--return-previous", "--dry-run"], "beonux-recovery rollback"),
         ):
             res = subprocess.run(["bash", str(upd), *args], capture_output=True, text=True, check=False)
             self.assertEqual(res.returncode, 0, f"{args}: {res.stderr}")
             self.assertIn(needle, res.stdout)
+
+        cargo_toml = Path(ROOT, "Cargo.toml").read_text(encoding="utf-8")
+        self.assertIn('license = "MIT OR Apache-2.0"', cargo_toml)
 
 
 if __name__ == "__main__":

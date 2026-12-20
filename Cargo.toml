@@ -3,7 +3,7 @@ name = "beonux-upgrade"
 version = "0.0.1"
 edition = "2021"
 description = "Zero-dependency, memory-safe A/B OS and recovery partition upgrade utility for Beonux"
-license = "MIT"
+license = "MIT OR Apache-2.0"
 repository = "https://github.com/beonux/beonux-upgrade"
 
 [dependencies]
