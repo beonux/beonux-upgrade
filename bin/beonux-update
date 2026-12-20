@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "=== Beonux Software Update ==="
+beonux-ctl status || true
+echo
+
+if command -v flatpak >/dev/null 2>&1; then
+    echo "-> Updating Flatpak applications..."
+    flatpak update -y --noninteractive || true
+fi
+
+if command -v mise >/dev/null 2>&1; then
+    echo "-> Upgrading mise runtimes..."
+    mise upgrade --yes || true
+fi
+
+echo "-> Checking atomic A/B OS & shell updates (systemd-sysupdate)..."
+if command -v beonux-ctl >/dev/null 2>&1; then
+    if beonux-ctl check-update; then
+        sudo beonux-ctl update || true
+    fi
+fi
+echo
+echo "OS /usr updates use verified systemd-sysupdate images (beonux-ctl status)."
+read -r -p "Press Enter to close..." _
