@@ -1,33 +1,57 @@
 <!-- SPDX-License-Identifier: MIT -->
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/beonux/.github/main/assets/beonux-org-avatar.png" alt="beonux-upgrade logo" width="128" />
+  <img src="https://cloudcdn.pro/beonux-icons/v1/logos/beonux-icons.svg" alt="Beonux b logo" width="128" />
 </p>
 
 <h1 align="center">beonux-upgrade</h1>
 
 <p align="center">
-  Atomic A/B OS and recovery-partition upgrader with health-check gating and automatic systemd-boot rollback for Beonux OS.
+  See what booted, inspect the services that started and find out what must pass before Beonux accepts an update.
 </p>
 
 <p align="center">
-  <a href="https://github.com/beonux/beonux-upgrade/actions"><img src="https://img.shields.io/github/actions/workflow/status/beonux/beonux-upgrade/ci.yml?branch=feat%2Fv0.0.1&style=for-the-badge&logo=github" alt="CI Build" height="28" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4349C8.svg?style=for-the-badge" alt="License: MIT" height="28" /></a>
-  <img src="https://img.shields.io/badge/Rust-1.85%2B-dea584.svg?style=for-the-badge&logo=rust&logoColor=white" alt="Rust 1.85+" height="28" />
-  <img src="https://img.shields.io/badge/version-v0.0.1-9CA2FF.svg?style=for-the-badge" alt="Version v0.0.1" height="28" />
+  <a href="https://github.com/beonux/beonux-upgrade/actions"><img src="https://img.shields.io/github/actions/workflow/status/beonux/beonux-upgrade/ci.yml?event=pull_request&amp;style=for-the-badge&amp;logo=github" alt="Build" height="28" /></a>
+  <a href="https://github.com/beonux/beonux-upgrade/tree/feat/v0.0.1"><img src="https://img.shields.io/badge/source-v0.0.1-fc8d62?style=for-the-badge&amp;logo=github" alt="Source v0.0.1" height="28" /></a>
+  <a href="DEVELOPMENT.md"><img src="https://img.shields.io/badge/docs-guide-4349C8?style=for-the-badge&amp;labelColor=555555&amp;logo=readthedocs" alt="Docs" height="28" /></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/beonux/beonux-upgrade"><img src="https://img.shields.io/ossf-scorecard/github.com/beonux/beonux-upgrade?style=for-the-badge&amp;label=OpenSSF%20Scorecard&amp;logo=openssf" alt="OpenSSF Scorecard" height="28" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge" alt="License: MIT" height="28" /></a>
+  <a href="#requirements"><img src="https://img.shields.io/badge/Rust-93450a.svg?style=for-the-badge&amp;logo=linux" alt="Rust" height="28" /></a>
+</p>
+
+<p align="center">
+  <img src="https://cloudcdn.pro/beonux-shell/v1/images/demo-0.0.1.gif" alt="Beonux Shell on niri. Open the launcher and control centre, then switch from Dusk to Porcelain." width="100%" />
 </p>
 
 ---
 
 ## Contents
 
+**Getting started**
+
 - [Install](#install)
 - [Requirements](#requirements)
 - [Quick Start](#quick-start)
+
+**The beonux-upgrade ecosystem**
+
+- [The beonux-upgrade ecosystem](#the-beonux-upgrade-ecosystem)
+
+**Desktop reference**
+
 - [Capabilities at a glance](#capabilities-at-a-glance)
+- [Ecosystem comparison](#ecosystem-comparison)
+- [Benchmarks](#benchmarks)
+- [Features](#features)
+- [Configuration](#configuration)
+- [Examples](#examples)
+
+**Operational**
+
 - [When not to use beonux-upgrade](#when-not-to-use-beonux-upgrade)
 - [Development](#development)
 - [Security](#security)
+- [Documentation](#documentation)
 - [Stability guarantees](#stability-guarantees)
 - [License](#license)
 
@@ -35,47 +59,150 @@
 
 ## Install
 
-```bash
-git clone https://github.com/beonux/beonux-upgrade.git
+The image provides its own control command. This repository contains the Rust preview and systemd definitions. Build it locally to inspect the interface without replacing the installed command.
+
+```sh
+git clone --branch feat/v0.0.1 https://github.com/beonux/beonux-upgrade.git
 cd beonux-upgrade
-cargo build --release
 ```
+
+---
 
 ## Requirements
 
-- Rust toolchain 1.85+ (`cargo`, `clippy`)
-- `systemd-sysupdate`, `systemd-boot`, and `bash`
+Build with Git, Make, Python 3, Rust, Cargo and Clippy. For meaningful diagnostics use a Beonux test system with systemd, util-linux and iproute2. The control program has no third-party Rust dependencies.
+
+---
 
 ## Quick Start
 
-```bash
-make test
+```sh
+make build
+./target/release/beonux-ctl --help
+./target/release/beonux-ctl status
 ```
+
+Read the image version and kernel first. The command examines the current host. Outside Beonux, unavailable tools and fallback values cannot tell you what a Beonux image supports.
+
+---
+
+## The beonux-upgrade ecosystem
+
+| Component | Purpose | Use case |
+| :--- | :--- | :--- |
+| [beonux-upgrade](https://github.com/beonux/beonux-upgrade/tree/feat/v0.0.1) | Updates | Check the running version and the next boot |
+| [beonux-src](https://github.com/beonux/beonux-src/tree/feat/v0.0.1) | System image | Choose a CPU profile and inspect the protected system files |
+| [beonux-iso](https://github.com/beonux/beonux-iso/tree/feat/v0.0.1) | Live USB | Try the desktop before choosing a disk |
+
+---
 
 ## Capabilities at a glance
 
-| Component | Purpose |
-| :--- | :--- |
-| `src/` | Rust CLI for staging and verifying A/B updates |
-| `bin/beonux-update` | Atomic update wrapper with recovery-slot verification |
-| `systemd/` | `beonux-health.service` boot-success gating |
+| Area | Capability | Status |
+| :--- | :--- | :--- |
+| Updates | Check the running version and the next boot | Integration testing |
+| System image | Choose a CPU profile and inspect the protected system files | Build recipe |
+| Live USB | Try the desktop before choosing a disk | Preview |
+
+---
+
+## Ecosystem comparison
+
+| Project | Start here for | What you get | What you need |
+| :--- | :---: | :---: | :---: |
+| Rust preview | Checking status | Local diagnostics | Cargo |
+| Image wrapper | Reviewing update execution | systemd-sysupdate calls | A provisioned test image |
+
+See [the comparison](docs/COMPARISON.md) for the evidence and limits.
+
+---
+
+## Benchmarks
+
+| Scenario | Result | Environment |
+| :--- | ---: | :--- |
+| Failed boot to fallback | No verified recovery time | An isolated VM with two bootable entries |
+
+See [how to measure it](docs/BENCHMARKS.md).
+
+---
+
+## Features
+
+### A new boot has to earn your trust
+
+The boot entry starts with three tries. The health unit asks two questions. Did the sign-in service start? Has a system unit failed? The aim is to keep a working entry available if a new boot cannot pass these checks.
+
+Those tests cannot tell whether the screen works or whether you can sign in. Before calling a build recoverable, check the previous entry, force a failed trial in a disposable VM and verify that the next successful boot returns to your files.
+
+### Know what the command did
+
+`status` describes the host. `doctor` checks sockets and tools. In the Rust preview, `check-update` and `update` are placeholders. The separate shell wrapper in the system image calls systemd-sysupdate. Always check which executable you are using.
+
+---
+
+## Configuration
+
+Read [the boot counter](systemd/sysupdate.d/10-uki.transfer), [root transfer](systemd/sysupdate.d/30-root.transfer) and [health service](systemd/system/beonux-health.service) together. The source image declares a separate `usr` partition while these transfer definitions target `root`. Verify the mapping and release payloads before enabling updates.
+
+---
+
+## Examples
+
+On the test host, compare what the utility reports with the underlying services.
+
+```sh
+command -v beonux-ctl
+./target/release/beonux-ctl doctor
+bootctl list
+systemctl status beonux-health.service
+ss -tulnp
+```
+
+A missing `ss` is an unknown result. A successful empty listing describes a single moment. It cannot establish a permanent network policy.
+
+---
 
 ## When not to use beonux-upgrade
 
-- On traditional mutable single-root Linux distributions without A/B `systemd-boot` slots.
+Do not use this preview to update your only computer or to recover personal files. Boot selection and data backups solve different problems.
+
+---
 
 ## Development
 
-See [`DEVELOPMENT.md`](DEVELOPMENT.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). All work happens on `feat/v<next-version>` branches and must pass `make test` before merge.
+```sh
+make test
+```
+
+Record the image hashes, entry names and boot counters before and after every trial. Keep the VM console log. Repeat with an unavailable greeter and a failed service. Verify a successful fallback and an unchanged test file before reporting a recovery time.
+
+---
 
 ## Security
 
-See [`SECURITY.md`](SECURITY.md) for private vulnerability reporting and Beonux security guarantees (zero listening ports, read-only `EROFS` + `dm-verity` `/usr`, and post-quantum SSH defaults).
+Inspect the update source, image identity and signing policy independently. The [interactive update wrapper](bin/beonux-update) may update Flatpak apps and mise runtimes too. Its completion message is insufficient proof that the OS changed.
+
+Use [beonux-upgrade security policy](SECURITY.md) for vulnerability reports. Keep sensitive findings out of public issues.
+
+---
+
+## Documentation
+
+- [CLI implementation](src/main.rs) and [argument handling](src/lib.rs)
+- [Transfer definitions](systemd/sysupdate.d/)
+- [systemd boot assessment](https://systemd.io/AUTOMATIC_BOOT_ASSESSMENT/)
+- [Desktop tour and full-size screenshots](https://github.com/beonux/beonux-shell/tree/feat/v0.0.1#see-it-in-action)
+- [Beonux organisation](https://github.com/beonux)
+
+---
 
 ## Stability guarantees
 
-`beonux-upgrade` follows `0.0.1` incremental SemVer (`0.0.999` → `0.1.0`). Breaking changes increment minor/major versions once `0.1.0+` is reached.
+The command set and output are preview interfaces. Avoid parsing human-readable output for unattended upgrades.
+
+---
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+The [MIT licence](LICENSE) covers this repository’s original work. The [Beonux Icons licence](https://github.com/beonux/beonux-icons/blob/main/LICENSE) sets separate terms for artwork. Third-party assets retain their own notices.

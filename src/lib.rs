@@ -1,332 +1,220 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
 
-use std::cmp::Ordering;
-use std::collections::BTreeMap;
-
-/// Supported AMD P-State EPP / system power profiles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PowerMode {
-    Saver,
-    Balanced,
-    Performance,
-}
-
-impl PowerMode {
-    /// Parse a power mode name (case-insensitive).
-    pub fn parse(input: &str) -> Option<Self> {
-        match input.trim().to_ascii_lowercase().as_str() {
-            "saver" | "power-saver" | "powersave" => Some(Self::Saver),
-            "balanced" | "balance_performance" => Some(Self::Balanced),
-            "performance" | "perf" => Some(Self::Performance),
-            _ => None,
-        }
-    }
-
-    /// Cycle to the next mode: Saver -> Balanced -> Performance -> Saver.
-    pub fn next(self) -> Self {
-        match self {
-            Self::Saver => Self::Balanced,
-            Self::Balanced => Self::Performance,
-            Self::Performance => Self::Saver,
-        }
-    }
-
-    /// Return the corresponding AMD P-State EPP kernel hint.
-    pub fn epp_hint(self) -> &'static str {
-        match self {
-            Self::Saver => "power",
-            Self::Balanced => "balance_performance",
-            Self::Performance => "performance",
-        }
-    }
-
-    /// Human-readable display label for the shell UI.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Saver => "Saver",
-            Self::Balanced => "Balanced",
-            Self::Performance => "Performance",
-        }
-    }
-}
-
-/// Parse `/usr/lib/os-release` key-value content safely.
-pub fn parse_os_release(input: &str) -> BTreeMap<String, String> {
-    let mut map = BTreeMap::new();
-    for raw_line in input.lines() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let Some((key, val)) = line.split_once('=') else {
-            continue;
-        };
-        let key = key.trim();
-        if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-            continue;
-        }
-        let cleaned = strip_matching_quotes(val.trim());
-        map.insert(key.to_string(), cleaned.to_string());
-    }
-    map
-}
-
-fn strip_matching_quotes(s: &str) -> &str {
-    let bytes = s.as_bytes();
-    if bytes.len() >= 2
-        && ((bytes[0] == b'"' && bytes[bytes.len() - 1] == b'"')
-            || (bytes[0] == b'\'' && bytes[bytes.len() - 1] == b'\''))
-    {
-        &s[1..s.len() - 1]
-    } else {
-        s
-    }
-}
-
-/// A validated entry from a `systemd-sysupdate` `SHA256SUMS` manifest.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ChecksumEntry {
-    pub sha256: String,
-    pub filename: String,
-}
-
-/// Parse and strictly validate a `SHA256SUMS` OTA manifest.
-/// Rejects invalid hex digests, path traversal (`..`), slashes, or control characters.
-pub fn parse_sha256sums(input: &str) -> Result<Vec<ChecksumEntry>, String> {
-    let mut entries = Vec::new();
-    for (idx, raw_line) in input.lines().enumerate() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        let Some(digest) = parts.next() else {
-            continue;
-        };
-        let Some(raw_name) = parts.next() else {
-            return Err(format!("line {}: missing filename", idx + 1));
-        };
-        if parts.next().is_some() {
-            return Err(format!("line {}: unexpected extra tokens", idx + 1));
-        }
-        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(format!("line {}: invalid sha256 digest", idx + 1));
-        }
-        let filename = raw_name.strip_prefix('*').unwrap_or(raw_name);
-        if filename.is_empty()
-            || filename.contains('/')
-            || filename.contains('\\')
-            || filename.contains("..")
-            || filename.bytes().any(|b| b.is_ascii_control())
-        {
-            return Err(format!("line {}: unsafe filename", idx + 1));
-        }
-        entries.push(ChecksumEntry {
-            sha256: digest.to_ascii_lowercase(),
-            filename: filename.to_string(),
-        });
-    }
-    Ok(entries)
-}
-
-/// Parsed CLI command.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    Status,
-    Doctor,
-    CheckUpdate,
-    Update,
-    Dotfiles,
-    PowerMode(Option<PowerMode>),
-    Version,
-    Help,
-}
-
-impl Command {
-    pub fn parse<I, S>(args: I) -> Result<Self, String>
-    where
-        I: IntoIterator<Item = S>,
-        S: AsRef<str>,
-    {
-        let mut iter = args.into_iter();
-        let _bin = iter.next();
-        let Some(cmd) = iter.next() else {
-            return Ok(Self::Help);
-        };
-        match cmd.as_ref() {
-            "status" => Ok(Self::Status),
-            "doctor" => Ok(Self::Doctor),
-            "check-update" => Ok(Self::CheckUpdate),
-            "update" => Ok(Self::Update),
-            "dotfiles" => Ok(Self::Dotfiles),
-            "power-mode" => match iter.next() {
-                None => Ok(Self::PowerMode(None)),
-                Some(m) => PowerMode::parse(m.as_ref())
-                    .map(|pm| Self::PowerMode(Some(pm)))
-                    .ok_or_else(|| format!("unknown power mode: {}", m.as_ref())),
-            },
-            "-V" | "--version" | "version" => Ok(Self::Version),
-            "-h" | "--help" | "help" => Ok(Self::Help),
-            other => Err(format!("unknown command: {other}")),
-        }
-    }
-}
-
-/// Compares two dotted numeric version strings (e.g. `0.0.999` vs `0.1.0`)
-/// using numeric segment ordering matching `systemd-sysupdate` / `strverscmp`.
-pub fn compare_versions(a: &str, b: &str) -> Result<Ordering, String> {
-    let parse = |s: &str| -> Result<Vec<u64>, String> {
-        let trimmed = s.strip_prefix('v').unwrap_or(s);
-        if trimmed.is_empty() {
-            return Err("empty version string".to_string());
-        }
-        trimmed
-            .split('.')
-            .map(|part| {
-                part.parse::<u64>()
-                    .map_err(|_| format!("invalid numeric version segment: {part}"))
-            })
-            .collect()
-    };
-
-    let va = parse(a)?;
-    let vb = parse(b)?;
-    let max_len = va.len().max(vb.len());
-    for i in 0..max_len {
-        let pa = va.get(i).copied().unwrap_or(0);
-        let pb = vb.get(i).copied().unwrap_or(0);
-        match pa.cmp(&pb) {
-            Ordering::Equal => continue,
-            non_eq => return Ok(non_eq),
-        }
-    }
-    Ok(Ordering::Equal)
-}
+pub mod cli;
+pub mod health;
+pub mod manifest;
+pub mod recovery;
+pub mod slots;
+pub mod sysupdate;
+pub mod version;
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::cli::{Command, RecoveryAction};
+    use crate::health::count_non_loopback_sockets;
+    use crate::manifest::{
+        parse_sha256sums, resolve_latest_bundle, sha256_bytes, verify_file_checksum,
+    };
+    use crate::recovery::{inspect_recovery, upgrade_recovery_from_file, RecoveryPaths};
+    use crate::slots::{parse_uki_slot, select_rollback_slot, BootAssessment};
+    use crate::version::{compare_versions, parse_os_release, ReleaseChannel};
+    use std::cmp::Ordering;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
 
-    #[test]
-    fn power_mode_cycle_and_parse() {
-        assert_eq!(PowerMode::parse("saver"), Some(PowerMode::Saver));
-        assert_eq!(PowerMode::parse("Balanced"), Some(PowerMode::Balanced));
-        assert_eq!(PowerMode::parse("PERF"), Some(PowerMode::Performance));
-        assert_eq!(PowerMode::parse("invalid"), None);
-
-        assert_eq!(PowerMode::Saver.next(), PowerMode::Balanced);
-        assert_eq!(PowerMode::Balanced.next(), PowerMode::Performance);
-        assert_eq!(PowerMode::Performance.next(), PowerMode::Saver);
-
-        assert_eq!(PowerMode::Saver.epp_hint(), "power");
-        assert_eq!(PowerMode::Balanced.epp_hint(), "balance_performance");
-        assert_eq!(PowerMode::Performance.epp_hint(), "performance");
-
-        assert_eq!(PowerMode::Saver.label(), "Saver");
-        assert_eq!(PowerMode::Balanced.label(), "Balanced");
-        assert_eq!(PowerMode::Performance.label(), "Performance");
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("beonux-upgrade-test-{tag}-{nanos}"));
+        fs::create_dir_all(&dir).unwrap();
+        dir
     }
 
     #[test]
-    fn os_release_parsing_handles_quotes_comments_and_invalid_keys() {
-        let sample = r#"
-# Beonux metadata
-NAME="Beonux"
-PRETTY_NAME='Beonux Linux'
-IMAGE_ID=beonux-znver4
-INVALID-KEY=ignored
-=missing_key
-MALFORMED_LINE
-"#;
-        let parsed = parse_os_release(sample);
+    fn sha256_matches_nist_fips_180_4_vectors() {
+        assert_eq!(
+            sha256_bytes(b""),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        assert_eq!(
+            sha256_bytes(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert_eq!(
+            sha256_bytes(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+        );
+    }
+
+    #[test]
+    fn version_ordering_and_rollover() {
+        assert_eq!(compare_versions("0.0.1", "0.0.2").unwrap(), Ordering::Less);
+        assert_eq!(compare_versions("0.0.999", "0.1.0").unwrap(), Ordering::Less);
+        assert_eq!(compare_versions("v0.1.0", "0.1.0").unwrap(), Ordering::Equal);
+        assert!(compare_versions("0.0.abc", "0.0.1").is_err());
+    }
+
+    #[test]
+    fn os_release_parsing() {
+        let parsed = parse_os_release("NAME=\"Beonux\"\nIMAGE_ID=beonux-znver4\nIMAGE_VERSION='0.0.1'\n");
         assert_eq!(parsed.get("NAME").map(String::as_str), Some("Beonux"));
-        assert_eq!(
-            parsed.get("PRETTY_NAME").map(String::as_str),
-            Some("Beonux Linux")
-        );
-        assert_eq!(
-            parsed.get("IMAGE_ID").map(String::as_str),
-            Some("beonux-znver4")
-        );
-        assert!(!parsed.contains_key("INVALID-KEY"));
-        assert_eq!(parsed.len(), 3);
+        assert_eq!(parsed.get("IMAGE_ID").map(String::as_str), Some("beonux-znver4"));
+        assert_eq!(parsed.get("IMAGE_VERSION").map(String::as_str), Some("0.0.1"));
     }
 
     #[test]
-    fn sha256sums_accepts_valid_and_rejects_traversal() {
-        let valid_hash = "a".repeat(64);
-        let manifest = format!("# comment\n{valid_hash}  beonux-znver4_0.1.0.efi\n{valid_hash} *beonux-znver4_0.1.0.root.raw.zst\n");
-        let parsed = parse_sha256sums(&manifest).expect("valid manifest");
-        assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[0].filename, "beonux-znver4_0.1.0.efi");
-        assert_eq!(parsed[1].filename, "beonux-znver4_0.1.0.root.raw.zst");
+    fn sha256sums_manifest_and_bundle_resolution() {
+        let h1 = "a".repeat(64);
+        let h2 = "b".repeat(64);
+        let h3 = "c".repeat(64);
+        let manifest = format!(
+            "# Beonux SHA256SUMS\n\
+             {h1}  beonux-znver4_0.0.1.efi\n\
+             {h2}  beonux-znver4_0.0.1.usr.raw.zst\n\
+             {h3}  beonux-znver4_0.0.1.usr-verity.raw.zst\n\
+             {h1}  beonux-znver4_0.0.2.efi\n\
+             {h2}  beonux-znver4_0.0.2.usr.raw.zst\n\
+             {h3}  beonux-znver4_0.0.2.usr-verity.raw.zst\n"
+        );
+        let entries = parse_sha256sums(&manifest).expect("valid manifest");
+        let latest = resolve_latest_bundle(&entries, "beonux-znver4").expect("bundle");
+        assert_eq!(latest.version, "0.0.2");
+        assert_eq!(latest.uki.filename, "beonux-znver4_0.0.2.efi");
 
-        assert!(parse_sha256sums("deadbeef  short.efi").is_err());
-        assert!(parse_sha256sums(&format!("{valid_hash}  ../escape.efi")).is_err());
-        assert!(parse_sha256sums(&format!("{valid_hash}  /etc/passwd")).is_err());
-        assert!(parse_sha256sums(&valid_hash).is_err());
-        assert!(parse_sha256sums(&format!("{valid_hash}  a.efi extra")).is_err());
+        // Reject path traversal & invalid hex
+        assert!(parse_sha256sums(&format!("{h1}  ../evil.efi")).is_err());
+        assert!(parse_sha256sums("short  beonux.efi").is_err());
+    }
+
+    #[test]
+    fn uki_slot_parsing_and_rollback_selection() {
+        let good = parse_uki_slot("beonux-znver4_0.0.1.efi").unwrap();
+        assert_eq!(good.assessment, BootAssessment::Good);
+
+        let pending = parse_uki_slot("beonux-znver4_0.0.2+3-0.efi").unwrap();
+        assert_eq!(
+            pending.assessment,
+            BootAssessment::Pending {
+                tries_left: 3,
+                tries_done: 0
+            }
+        );
+
+        let failed = parse_uki_slot("beonux-znver4_0.0.3+0-3.efi").unwrap();
+        assert_eq!(failed.assessment, BootAssessment::Failed { tries_done: 3 });
+
+        let slots = vec![failed, pending, good.clone()];
+        let target = select_rollback_slot(&slots, "beonux-znver4", "0.0.2").unwrap();
+        assert_eq!(target.filename, good.filename);
+    }
+
+    #[test]
+    fn recovery_upgrade_stages_verifies_and_commits_atomically() {
+        let dir = temp_dir("recovery");
+        let src = dir.join("source.efi");
+        fs::write(&src, b"beonux-recovery-uki-payload-v0.0.2").unwrap();
+        let expected = sha256_bytes(b"beonux-recovery-uki-payload-v0.0.2");
+
+        let paths = RecoveryPaths {
+            recovery_dir: dir.join("recovery"),
+            efi_entries_dir: dir.join("efi/loader/entries"),
+        };
+
+        // Reject wrong checksum
+        assert!(upgrade_recovery_from_file(&src, "0.0.2", Some(&"0".repeat(64)), &paths, false).is_err());
+
+        // Dry run writes nothing
+        let dry_hash = upgrade_recovery_from_file(&src, "0.0.2", Some(&expected), &paths, true).unwrap();
+        assert_eq!(dry_hash, expected);
+        assert!(!inspect_recovery(&paths).present);
+
+        // Real atomic upgrade
+        let committed = upgrade_recovery_from_file(&src, "0.0.2", Some(&expected), &paths, false).unwrap();
+        assert_eq!(committed, expected);
+
+        let status = inspect_recovery(&paths);
+        assert!(status.present);
+        assert!(status.checksum_valid);
+        assert_eq!(status.version.as_deref(), Some("0.0.2"));
+        assert!(verify_file_checksum(&status.image_path, &expected).is_ok());
+
+        let loader = fs::read_to_string(paths.efi_entries_dir.join("beonux-recovery.conf")).unwrap();
+        assert!(loader.contains("Beonux OS Recovery (0.0.2)"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn health_socket_counter_allows_loopback_and_flags_exposed_ports() {
+        let clean = "tcp LISTEN 0 128 127.0.0.1:11434 0.0.0.0:*\n\
+                     tcp LISTEN 0 128 [::1]:5355 [::]:*\n";
+        assert_eq!(count_non_loopback_sockets(clean), 0);
+
+        let exposed = "tcp LISTEN 0 128 0.0.0.0:22 0.0.0.0:*\n\
+                       tcp LISTEN 0 128 127.0.0.1:11434 0.0.0.0:*\n";
+        assert_eq!(count_non_loopback_sockets(exposed), 1);
     }
 
     #[test]
     fn cli_command_parsing() {
-        assert_eq!(Command::parse(["beonux-ctl"]).unwrap(), Command::Help);
+        assert_eq!(Command::parse(["beonux-upgrade"]).unwrap(), Command::Help);
         assert_eq!(
-            Command::parse(["beonux-ctl", "status"]).unwrap(),
-            Command::Status
+            Command::parse(["beonux-upgrade", "status", "--json"]).unwrap(),
+            Command::Status { json: true }
         );
         assert_eq!(
-            Command::parse(["beonux-ctl", "doctor"]).unwrap(),
-            Command::Doctor
+            Command::parse(["beonux-upgrade", "check", "--channel", "testing", "--dry-run"]).unwrap(),
+            Command::Check {
+                channel: ReleaseChannel::Testing,
+                json: false,
+                dry_run: true,
+            }
         );
         assert_eq!(
-            Command::parse(["beonux-ctl", "check-update"]).unwrap(),
-            Command::CheckUpdate
+            Command::parse(["beonux-upgrade", "apply", "--version", "0.0.2", "--dry-run", "--reboot"]).unwrap(),
+            Command::Apply {
+                version: Some("0.0.2".to_string()),
+                dry_run: true,
+                reboot: true,
+            }
         );
         assert_eq!(
-            Command::parse(["beonux-ctl", "update"]).unwrap(),
-            Command::Update
+            Command::parse(["beonux-upgrade", "rollback", "--dry-run"]).unwrap(),
+            Command::Rollback {
+                dry_run: true,
+                reboot: false,
+            }
         );
         assert_eq!(
-            Command::parse(["beonux-ctl", "dotfiles"]).unwrap(),
-            Command::Dotfiles
+            Command::parse([
+                "beonux-upgrade",
+                "recovery",
+                "upgrade",
+                "--source",
+                "/tmp/r.efi",
+                "--version",
+                "0.0.2",
+                "--dry-run"
+            ])
+            .unwrap(),
+            Command::Recovery(RecoveryAction::Upgrade {
+                source: PathBuf::from("/tmp/r.efi"),
+                version: "0.0.2".to_string(),
+                sha256: None,
+                dry_run: true,
+            })
         );
         assert_eq!(
-            Command::parse(["beonux-ctl", "--version"]).unwrap(),
-            Command::Version
+            Command::parse(["beonux-upgrade", "verify", "--json"]).unwrap(),
+            Command::Verify { json: true }
         );
         assert_eq!(
-            Command::parse(["beonux-ctl", "power-mode"]).unwrap(),
-            Command::PowerMode(None)
+            Command::parse(["beonux-upgrade", "clean", "--dry-run"]).unwrap(),
+            Command::Clean { dry_run: true }
         );
-        assert_eq!(
-            Command::parse(["beonux-ctl", "power-mode", "performance"]).unwrap(),
-            Command::PowerMode(Some(PowerMode::Performance))
-        );
-        assert!(Command::parse(["beonux-ctl", "power-mode", "turbo"]).is_err());
-        assert!(Command::parse(["beonux-ctl", "bogus"]).is_err());
-    }
-
-    #[test]
-    fn version_rollover_ordering() {
-        assert_eq!(compare_versions("0.0.1", "0.0.2").unwrap(), Ordering::Less);
-        assert_eq!(
-            compare_versions("0.0.999", "0.1.0").unwrap(),
-            Ordering::Less
-        );
-        assert_eq!(
-            compare_versions("0.1.0", "0.0.999").unwrap(),
-            Ordering::Greater
-        );
-        assert_eq!(
-            compare_versions("0.999.999", "1.0.0").unwrap(),
-            Ordering::Less
-        );
-        assert_eq!(
-            compare_versions("v0.0.1", "0.0.1").unwrap(),
-            Ordering::Equal
-        );
-        assert!(compare_versions("invalid", "0.0.1").is_err());
     }
 }

@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "beonux-ctl"
+name = "beonux-upgrade"
 version = "0.0.1"

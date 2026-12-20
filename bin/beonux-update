@@ -1,26 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "=== Beonux Software Update ==="
-beonux-ctl status || true
+echo "=== Beonux System Upgrade ==="
+if command -v beonux-upgrade >/dev/null 2>&1; then
+    beonux-upgrade status || true
+fi
 echo
 
-if command -v flatpak >/dev/null 2>&1; then
-    echo "-> Updating Flatpak applications..."
-    flatpak update -y --noninteractive || true
-fi
-
 if command -v mise >/dev/null 2>&1; then
-    echo "-> Upgrading mise runtimes..."
+    echo "-> Upgrading mise developer runtimes..."
     mise upgrade --yes || true
 fi
 
-echo "-> Checking atomic A/B OS & shell updates (systemd-sysupdate)..."
-if command -v beonux-ctl >/dev/null 2>&1; then
-    if beonux-ctl check-update; then
-        sudo beonux-ctl update || true
+if command -v beonux-search >/dev/null 2>&1; then
+    echo "-> Refreshing shared SQLite FTS5 search index..."
+    beonux-search --reindex >/dev/null 2>&1 || true
+fi
+
+echo "-> Checking verified A/B OS releases (systemd-sysupdate)..."
+if command -v beonux-upgrade >/dev/null 2>&1; then
+    if beonux-upgrade check; then
+        sudo beonux-upgrade apply || true
     fi
 fi
+
 echo
-echo "OS /usr updates use verified systemd-sysupdate images (beonux-ctl status)."
+echo "OS /usr updates use verified A/B EROFS + dm-verity images (beonux-upgrade status)."
 read -r -p "Press Enter to close..." _
