@@ -1,0 +1,16 @@
+[package]
+name = "beonux-ctl"
+version = "0.0.1"
+edition = "2021"
+description = "Zero-dependency, memory-safe control CLI for Beonux immutable workstations"
+license = "MIT"
+repository = "https://github.com/sebastienrousseau/beonux"
+
+[dependencies]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = 3
