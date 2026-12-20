@@ -4,19 +4,23 @@
 #
 # beonux-update: Unified A/B update wrapper shipped identically in beonux-src and beonux-upgrade.
 # Supports read-only --about ("About this build"), single-boot --try-once ("Try this update once"),
-# explicit --keep ("Keep this update"), and --return-previous ("Return to previous system").
+# strict verified --keep ("Keep this update"), and --return-previous ("Return to previous system").
 set -euo pipefail
 
 MODE="interactive"
 DRY_RUN=0
 EFI_DIR="${BEONUX_EFI_DIR:-/efi}"
+UPGRADE_BIN="${BEONUX_UPGRADE_BIN:-beonux-upgrade}"
+BOOTCTL_BIN="${BEONUX_BOOTCTL_BIN:-bootctl}"
+BLESS_BIN="${BEONUX_BLESS_BIN:-systemd-bless-boot}"
+RECOVERY_BIN="${BEONUX_RECOVERY_BIN:-beonux-recovery}"
 
 usage() {
     cat <<'EOF'
 Usage: beonux-update [OPTIONS]
   --about             Read-only About this build trust summary (build ID, /usr verity, recovery slot)
-  --try-once          Stage verified A/B update and arm a single-boot oneshot trial (reverts automatically if not kept)
-  --keep              Bless and pin the currently running trial update as the permanent default slot
+  --try-once          Stage verified A/B update and arm a single-boot oneshot trial (no automatic reboot)
+  --keep              Bless the currently booted trial entry and confirm default boot changed to it
   --return-previous   Switch default boot back to the previous blessed A/B slot
   --efi DIR           Override EFI System Partition directory (default: /efi)
   --dry-run           Preview actions without modifying system state
@@ -37,13 +41,21 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+run_priv() {
+    if [ "$(id -u)" -eq 0 ] || [ -n "${BEONUX_NO_SUDO:-}" ]; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
 show_about() {
     echo "=== About this build ==="
     if [ -r /etc/os-release ]; then
         grep -E '^(PRETTY_NAME|VERSION_ID|BUILD_ID|VARIANT_ID)=' /etc/os-release || true
     fi
-    if command -v beonux-upgrade >/dev/null 2>&1; then
-        beonux-upgrade status || true
+    if command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
+        "$UPGRADE_BIN" status || true
     fi
     echo "Personal files in /home remain intact across A/B updates and rollbacks."
     echo "Note: verify third-party application data compatibility separately before rolling back."
@@ -58,6 +70,64 @@ find_latest_trial_uki() {
         ! -name 'beonux-recovery*.efi' -printf '%f\n' | sort -V | tail -n 1
 }
 
+detect_booted_entry() {
+    if [ -n "${BEONUX_BOOTED_ENTRY:-}" ]; then
+        printf '%s\n' "$BEONUX_BOOTED_ENTRY"
+        return 0
+    fi
+    if command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
+        local json
+        json="$("$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
+        if [ -n "$json" ]; then
+            local found
+            found="$(python3 - "$json" <<'PY'
+import json, sys
+try:
+    entries = json.loads(sys.argv[1])
+except Exception:
+    sys.exit(0)
+for e in entries:
+    if e.get("isSelected") or e.get("isBooted"):
+        print(e.get("id", ""))
+        break
+PY
+)"
+            if [ -n "$found" ]; then
+                printf '%s\n' "$found"
+                return 0
+            fi
+        fi
+    fi
+    return 1
+}
+
+confirm_default_entry() {
+    local expected="$1"
+    if command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
+        local json
+        json="$("$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
+        if [ -n "$json" ]; then
+            if python3 - "$json" "$expected" <<'PY'
+import json, sys
+entries = json.loads(sys.argv[1])
+expected = sys.argv[2]
+for e in entries:
+    if e.get("isDefault") and e.get("id") == expected:
+        sys.exit(0)
+sys.exit(1)
+PY
+            then
+                return 0
+            fi
+        fi
+    fi
+    local loader_conf="${EFI_DIR}/loader/loader.conf"
+    if [ -r "$loader_conf" ] && grep -Eq "^default[[:space:]]+${expected}$" "$loader_conf"; then
+        return 0
+    fi
+    return 1
+}
+
 case "$MODE" in
     about)
         show_about
@@ -67,51 +137,75 @@ case "$MODE" in
         echo "=== Try this update once (single-boot trial) ==="
         show_about
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[dry-run] beonux-upgrade check && beonux-upgrade apply --no-reboot && bootctl set-oneshot <candidate-uki>"
+            echo "[dry-run] ${UPGRADE_BIN} check && ${UPGRADE_BIN} apply --dry-run && ${BOOTCTL_BIN} set-oneshot <candidate-uki>"
             exit 0
         fi
-        if ! command -v beonux-upgrade >/dev/null 2>&1; then
-            echo "[ERROR] beonux-upgrade binary not found." >&2
+        if ! command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
+            echo "[ERROR] ${UPGRADE_BIN} binary not found." >&2
             exit 1
         fi
-        beonux-upgrade check
-        sudo beonux-upgrade apply --no-reboot
-        CANDIDATE="$(find_latest_trial_uki)"
-        if [ -n "$CANDIDATE" ] && command -v bootctl >/dev/null 2>&1; then
-            sudo bootctl set-oneshot "$CANDIDATE"
-            echo "Armed single-boot oneshot trial for ${CANDIDATE}. Next reboot will revert automatically unless you run: beonux-update --keep"
+        if ! command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
+            echo "[ERROR] ${BOOTCTL_BIN} binary not found; cannot arm single-boot oneshot trial." >&2
+            exit 1
         fi
+        "$UPGRADE_BIN" check
+        # `beonux-upgrade apply` leaves reboot disabled by default.
+        run_priv "$UPGRADE_BIN" apply
+        CANDIDATE="$(find_latest_trial_uki)"
+        if [ -z "$CANDIDATE" ]; then
+            echo "[ERROR] No candidate UKI found under ${EFI_DIR}/EFI/Linux after apply." >&2
+            exit 1
+        fi
+        run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE"
+        echo "Armed single-boot oneshot trial for ${CANDIDATE}. Next reboot will revert automatically unless you run: beonux-update --keep"
         exit 0
         ;;
     keep)
         echo "=== Keep this update ==="
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[dry-run] systemd-bless-boot good && bootctl set-default <current-uki>"
+            echo "[dry-run] ${BLESS_BIN} good && ${BOOTCTL_BIN} set-default <booted-entry> (verified)"
             exit 0
         fi
-        if command -v systemd-bless-boot >/dev/null 2>&1; then
-            sudo systemd-bless-boot good
+        if ! command -v "$BLESS_BIN" >/dev/null 2>&1; then
+            echo "[ERROR] ${BLESS_BIN} not found; cannot bless current boot slot." >&2
+            exit 1
         fi
-        CURRENT="$(find_latest_trial_uki)"
-        if [ -n "$CURRENT" ] && command -v bootctl >/dev/null 2>&1; then
-            sudo bootctl set-default "$CURRENT"
+        if ! command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
+            echo "[ERROR] ${BOOTCTL_BIN} not found; cannot pin default boot entry." >&2
+            exit 1
         fi
-        echo "Current update blessed and pinned as default."
+        BOOTED_ENTRY="$(detect_booted_entry || true)"
+        if [ -z "$BOOTED_ENTRY" ]; then
+            echo "[ERROR] Could not determine the currently booted entry; refusing to guess or report success." >&2
+            exit 1
+        fi
+        run_priv "$BLESS_BIN" good
+        # After blessing, strip any +<tries>(-<done>) counter from the entry ID if present.
+        PIN_ENTRY="$(printf '%s' "$BOOTED_ENTRY" | sed -E 's/\+[0-9]+(-[0-9]+)?(\.efi)$/\2/')"
+        if [ ! -f "${EFI_DIR}/EFI/Linux/${PIN_ENTRY}" ] && [ -f "${EFI_DIR}/EFI/Linux/${BOOTED_ENTRY}" ]; then
+            PIN_ENTRY="$BOOTED_ENTRY"
+        fi
+        run_priv "$BOOTCTL_BIN" set-default "$PIN_ENTRY"
+        if ! confirm_default_entry "$PIN_ENTRY"; then
+            echo "[ERROR] Could not confirm default boot entry changed to ${PIN_ENTRY}." >&2
+            exit 1
+        fi
+        echo "Blessed booted entry (${BOOTED_ENTRY}) and confirmed default pinned to ${PIN_ENTRY}."
         exit 0
         ;;
     return-previous)
         echo "=== Return to previous system ==="
         echo "Personal files in /home are preserved; check app-data compatibility if downgrading."
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[dry-run] beonux-recovery rollback --efi ${EFI_DIR}"
+            echo "[dry-run] ${RECOVERY_BIN} --efi ${EFI_DIR} rollback"
             exit 0
         fi
-        if command -v beonux-recovery >/dev/null 2>&1; then
-            sudo beonux-recovery --efi "$EFI_DIR" rollback
-        elif command -v beonux-upgrade >/dev/null 2>&1; then
-            sudo beonux-upgrade rollback
+        if command -v "$RECOVERY_BIN" >/dev/null 2>&1; then
+            run_priv "$RECOVERY_BIN" --efi "$EFI_DIR" rollback
+        elif command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
+            run_priv "$UPGRADE_BIN" rollback
         else
-            echo "[ERROR] Neither beonux-recovery nor beonux-upgrade found." >&2
+            echo "[ERROR] Neither ${RECOVERY_BIN} nor ${UPGRADE_BIN} found." >&2
             exit 1
         fi
         exit 0
@@ -133,9 +227,9 @@ if command -v beonux-search >/dev/null 2>&1; then
 fi
 
 echo "-> Checking verified A/B OS releases (systemd-sysupdate)..."
-if command -v beonux-upgrade >/dev/null 2>&1; then
-    if beonux-upgrade check; then
-        sudo beonux-upgrade apply || true
+if command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
+    if "$UPGRADE_BIN" check; then
+        run_priv "$UPGRADE_BIN" apply || true
     fi
 fi
 

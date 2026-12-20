@@ -80,20 +80,82 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
                 self.assertIn(needle, body, f"{fname} missing {needle}")
 
     def test_beonux_update_try_once_return_previous_and_about(self):
-        """Verify beonux-update supports --about, --try-once, --keep, and --return-previous cleanly."""
+        """Verify beonux-update supports --about, --try-once, strict --keep, and --return-previous."""
         import subprocess
+        import tempfile
 
         upd = Path(ROOT, "bin/beonux-update")
+        script_body = upd.read_text(encoding="utf-8")
+        self.assertNotIn("--no-reboot", script_body, "beonux-upgrade apply does not accept --no-reboot")
+
         for args, needle in (
             (["--help"], "--try-once"),
             (["--about"], "Personal files in /home remain intact"),
             (["--try-once", "--dry-run"], "bootctl set-oneshot"),
             (["--keep", "--dry-run"], "systemd-bless-boot good"),
-            (["--return-previous", "--dry-run"], "beonux-recovery rollback"),
+            (["--return-previous", "--dry-run"], "beonux-recovery --efi"),
         ):
             res = subprocess.run(["bash", str(upd), *args], capture_output=True, text=True, check=False)
             self.assertEqual(res.returncode, 0, f"{args}: {res.stderr}")
             self.assertIn(needle, res.stdout)
+
+        # --keep MUST fail cleanly on empty EFI / missing boot utilities (never false-positive 0)
+        with tempfile.TemporaryDirectory() as td:
+            empty_efi = Path(td) / "efi"
+            empty_efi.mkdir()
+            fail_env = {
+                **os.environ,
+                "BEONUX_NO_SUDO": "1",
+                "BEONUX_BLESS_BIN": "/nonexistent-bless",
+                "BEONUX_BOOTCTL_BIN": "/nonexistent-bootctl",
+            }
+            fail_res = subprocess.run(
+                ["bash", str(upd), "--efi", str(empty_efi), "--keep"],
+                capture_output=True, text=True, env=fail_env, check=False,
+            )
+            self.assertNotEqual(fail_res.returncode, 0)
+
+            # With mocked bootctl & systemd-bless-boot, --keep MUST pin the booted entry (not highest version)
+            linux_dir = empty_efi / "EFI/Linux"
+            loader_dir = empty_efi / "loader"
+            linux_dir.mkdir(parents=True)
+            loader_dir.mkdir(parents=True)
+            (linux_dir / "beonux_0.0.2.efi").write_bytes(b"booted")
+            (linux_dir / "beonux_0.0.3.efi").write_bytes(b"newer-unbooted")
+            state_file = Path(td) / "default.txt"
+            state_file.write_text("beonux_0.0.1.efi\n", encoding="utf-8")
+
+            mock_bless = Path(td) / "mock-bless"
+            mock_bless.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+            mock_bless.chmod(0o755)
+            mock_bootctl = Path(td) / "mock-bootctl"
+            mock_bootctl.write_text(
+                f"""#!/usr/bin/env bash
+set -euo pipefail
+if [ "$1" = "list" ]; then
+  def="$(cat "{state_file}")"
+  printf '[{{"id":"beonux_0.0.2+2-0.efi","isSelected":true,"isDefault":false}},{{"id":"%s","isSelected":false,"isDefault":true}}]\\n' "$def"
+elif [ "$1" = "set-default" ]; then
+  printf '%s\\n' "$2" > "{state_file}"
+  printf 'default %s\\n' "$2" > "{loader_dir}/loader.conf"
+fi
+""",
+                encoding="utf-8",
+            )
+            mock_bootctl.chmod(0o755)
+            ok_env = {
+                **os.environ,
+                "BEONUX_NO_SUDO": "1",
+                "BEONUX_BLESS_BIN": str(mock_bless),
+                "BEONUX_BOOTCTL_BIN": str(mock_bootctl),
+            }
+            ok_res = subprocess.run(
+                ["bash", str(upd), "--efi", str(empty_efi), "--keep"],
+                capture_output=True, text=True, env=ok_env, check=False,
+            )
+            self.assertEqual(ok_res.returncode, 0, ok_res.stderr)
+            self.assertEqual(state_file.read_text(encoding="utf-8").strip(), "beonux_0.0.2.efi")
+            self.assertIn("confirmed default pinned to beonux_0.0.2.efi", ok_res.stdout)
 
         cargo_toml = Path(ROOT, "Cargo.toml").read_text(encoding="utf-8")
         self.assertIn('license = "MIT OR Apache-2.0"', cargo_toml)
