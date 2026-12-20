@@ -29,11 +29,11 @@ fn print_help() {
         "beonux-ctl {} - Beonux Immutable Workstation Control\n\n\
 Usage:\n  \
   beonux-ctl status                Show OS metadata, integrity, and hardware state\n  \
-  beonux-ctl doctor                Audit open ports, Secure Boot, mise, and sudo-rs\n  \
-  beonux-ctl check-update          Check GitHub Releases for atomic A/B updates\n  \
-  beonux-ctl update                Apply atomic A/B update via systemd-sysupdate\n  \
-  beonux-ctl dotfiles <repository> Apply your own dotfiles with chezmoi\n  \
-  beonux-ctl power-mode [mode]     Show or set power mode (saver|balanced|performance)",
+  beonux-ctl doctor                Inspect sockets, tools and desktop defaults\n  \
+  beonux-ctl check-update          Preview only (no update check)\n  \
+  beonux-ctl update                Preview only (no system changes)\n  \
+  beonux-ctl dotfiles <repository> Preview only (no files changed)\n  \
+  beonux-ctl power-mode [mode]     Show power hints (saver|balanced|performance)",
         env!("CARGO_PKG_VERSION")
     );
 }
@@ -86,15 +86,23 @@ fn run_status() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn socket_summary(output: Option<&str>) -> String {
+    match output {
+        Some(text) => {
+            let count = text.lines().filter(|line| !line.trim().is_empty()).count();
+            format!("{count} listening")
+        }
+        None => "unavailable (ss failed or missing)".to_owned(),
+    }
+}
+
 fn run_doctor() -> ExitCode {
     let sudo_ver = cmd_stdout("sudo", &["--version"]).unwrap_or_else(|| "missing".to_string());
     let mise_ver = cmd_stdout("mise", &["--version"])
         .and_then(|s| s.lines().next().map(str::to_string))
         .unwrap_or_else(|| "missing".to_string());
     let chezmoi_ok = cmd_ok("chezmoi", &["--version"]);
-    let ports = cmd_stdout("ss", &["-tulnH"])
-        .map(|s| s.lines().filter(|l| !l.trim().is_empty()).count())
-        .unwrap_or(0);
+    let sockets = cmd_stdout("ss", &["-tulnH"]);
     let browser = cmd_stdout("xdg-mime", &["query", "default", "text/html"])
         .unwrap_or_else(|| "unset".to_string());
     let files = cmd_stdout("xdg-mime", &["query", "default", "inode/directory"])
@@ -107,7 +115,7 @@ fn run_doctor() -> ExitCode {
         "chezmoi:   {}",
         if chezmoi_ok { "available" } else { "missing" }
     );
-    println!("sockets:   {ports} listening");
+    println!("sockets:   {}", socket_summary(sockets.as_deref()));
     println!("browser:   {browser}");
     println!("files:     {files}");
     ExitCode::SUCCESS
@@ -138,12 +146,24 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(cmd) => {
-            println!("Command {:?} ready (executes on Beonux target host).", cmd);
-            ExitCode::SUCCESS
+            eprintln!("beonux-ctl: {cmd:?} is unavailable in this preview");
+            ExitCode::FAILURE
         }
         Err(err) => {
             eprintln!("beonux-ctl: {err}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::socket_summary;
+
+    #[test]
+    fn sockets_require_a_successful_probe() {
+        assert!(socket_summary(None).starts_with("unavailable"));
+        assert_eq!(socket_summary(Some("")), "0 listening");
+        assert_eq!(socket_summary(Some("tcp\n \nudp\n")), "2 listening");
     }
 }
