@@ -1,0 +1,32 @@
+name: Lean 4 — Formal Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lean-proofs:
+    name: Verify Lean 4 Security & Correctness Proofs
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Ensure zero sorry or custom axiom escapes
+        run: |
+          if grep -rnE '\b(sorry|admit|axiom)\b' proofs/BeonuxProofs.lean proofs/BeonuxProofs/; then
+            echo "FAIL: Lean proof files must not contain sorry, admit, or custom axiom." >&2
+            exit 1
+          fi
+
+      - name: Build and verify Lean 4 proofs
+        uses: leanprover/lean-action@f061402b660e0c34644504b324e830f2991d4865 # v1.6.1
+        with:
+          lake-package-directory: proofs
+          use-github-cache: true

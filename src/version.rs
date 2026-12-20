@@ -1,3 +1,5 @@
+//! `version.rs` module for `beonux-upgrade`.
+
 #![forbid(unsafe_code)]
 
 use std::cmp::Ordering;
@@ -6,11 +8,14 @@ use std::collections::BTreeMap;
 /// Release channel for A/B upgrades.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReleaseChannel {
+    /// Variant of `beonux-upgrade` enum.
     Stable,
+    /// Variant of `beonux-upgrade` enum.
     Testing,
 }
 
 impl ReleaseChannel {
+    /// Public API item in `beonux-upgrade`.
     pub fn parse(input: &str) -> Option<Self> {
         match input.trim().to_ascii_lowercase().as_str() {
             "stable" | "release" => Some(Self::Stable),
@@ -19,6 +24,7 @@ impl ReleaseChannel {
         }
     }
 
+    /// Public API item in `beonux-upgrade`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Stable => "stable",
@@ -73,7 +79,10 @@ pub fn parse_os_release(input: &str) -> BTreeMap<String, String> {
         if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
             continue;
         }
-        map.insert(key.to_string(), strip_matching_quotes(val.trim()).to_string());
+        map.insert(
+            key.to_string(),
+            strip_matching_quotes(val.trim()).to_string(),
+        );
     }
     map
 }

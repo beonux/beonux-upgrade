@@ -1,15 +1,25 @@
 PREFIX ?= /usr/local
 DESTDIR ?=
 
-.PHONY: check test build install clean
+.PHONY: check docs test coverage bench build install clean
 
 check:
 	@bash -n bin/beonux-update
 	@python3 scripts/check-readme.py
 	@cargo clippy --all-targets -- -D warnings
 
-test: check
-	@cargo test --all-targets
+docs:
+	@RUSTDOCFLAGS="-D warnings" cargo doc --no-deps
+
+test: check docs
+	@cargo test
+	@python3 -m unittest discover -s tests -v
+
+coverage:
+	@bash scripts/coverage.sh
+
+bench:
+	@bash scripts/bench.sh
 
 build:
 	@cargo build --release

@@ -1,5 +1,8 @@
+//! `main.rs` module for `beonux-upgrade`.
+
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
+#![deny(missing_docs)]
 
 use beonux_upgrade::cli::{Command, RecoveryAction};
 use beonux_upgrade::health::run_live_health_checks;
@@ -86,7 +89,11 @@ fn cmd_status(json: bool) -> ExitCode {
             format!(
                 "v{} (SHA-256 {})",
                 rec.version.as_deref().unwrap_or("unknown"),
-                if rec.checksum_valid { "valid" } else { "INVALID" }
+                if rec.checksum_valid {
+                    "valid"
+                } else {
+                    "INVALID"
+                }
             )
         } else {
             "not mounted".to_string()
@@ -102,7 +109,13 @@ fn cmd_verify(json: bool) -> ExitCode {
     } else {
         println!("=== Beonux Health Verification ===");
         for c in &report.checks {
-            let mark = if c.passed { "PASS" } else if c.required { "FAIL" } else { "WARN" };
+            let mark = if c.passed {
+                "PASS"
+            } else if c.required {
+                "FAIL"
+            } else {
+                "WARN"
+            };
             println!("[{mark}] {}: {}", c.name, c.detail);
         }
     }
@@ -118,39 +131,40 @@ fn main() -> ExitCode {
         Ok(Command::Version) => {
             println!("beonux-upgrade {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
-        }
+        },
         Ok(Command::Help) => {
             print_help();
             ExitCode::SUCCESS
-        }
+        },
         Ok(Command::Status { json }) => cmd_status(json),
         Ok(Command::Verify { json }) => cmd_verify(json),
         Ok(Command::Check {
             channel,
             json,
             dry_run,
-        }) => {
-            match run_sysupdate(&["check-new"], dry_run) {
-                Ok(out) => {
-                    if json {
-                        println!(
-                            "{{\"channel\":\"{}\",\"update_available\":true,\"output\":\"{}\"}}",
-                            channel.as_str(),
-                            json_escape(&out)
-                        );
-                    } else if out.is_empty() {
-                        println!("No newer Beonux release available on channel '{}'.", channel.as_str());
-                    } else {
-                        println!("{out}");
-                    }
-                    ExitCode::SUCCESS
+        }) => match run_sysupdate(&["check-new"], dry_run) {
+            Ok(out) => {
+                if json {
+                    println!(
+                        "{{\"channel\":\"{}\",\"update_available\":true,\"output\":\"{}\"}}",
+                        channel.as_str(),
+                        json_escape(&out)
+                    );
+                } else if out.is_empty() {
+                    println!(
+                        "No newer Beonux release available on channel '{}'.",
+                        channel.as_str()
+                    );
+                } else {
+                    println!("{out}");
                 }
-                Err(err) => {
-                    eprintln!("beonux-upgrade check: {err}");
-                    ExitCode::FAILURE
-                }
-            }
-        }
+                ExitCode::SUCCESS
+            },
+            Err(err) => {
+                eprintln!("beonux-upgrade check: {err}");
+                ExitCode::FAILURE
+            },
+        },
         Ok(Command::Apply {
             version,
             dry_run,
@@ -171,17 +185,17 @@ fn main() -> ExitCode {
                             Err(e) => {
                                 eprintln!("beonux-upgrade reboot: {e}");
                                 return ExitCode::FAILURE;
-                            }
+                            },
                         }
                     }
                     ExitCode::SUCCESS
-                }
+                },
                 Err(err) => {
                     eprintln!("beonux-upgrade apply: {err}");
                     ExitCode::FAILURE
-                }
+                },
             }
-        }
+        },
         Ok(Command::Rollback { dry_run, reboot }) => {
             let (_pretty, image_id, current_ver) = read_os_meta();
             let slots = discover_slots(Path::new("/efi/EFI/Linux"));
@@ -202,13 +216,13 @@ fn main() -> ExitCode {
                         }
                     }
                     ExitCode::SUCCESS
-                }
+                },
                 Err(err) => {
                     eprintln!("beonux-upgrade rollback: {err}");
                     ExitCode::FAILURE
-                }
+                },
             }
-        }
+        },
         Ok(Command::Recovery(RecoveryAction::Status { json })) => {
             let rec = inspect_recovery(&RecoveryPaths::default());
             if json {
@@ -223,11 +237,14 @@ fn main() -> ExitCode {
                 );
             } else {
                 println!("Recovery present: {}", rec.present);
-                println!("Recovery version: {}", rec.version.as_deref().unwrap_or("none"));
+                println!(
+                    "Recovery version: {}",
+                    rec.version.as_deref().unwrap_or("none")
+                );
                 println!("SHA-256 valid:    {}", rec.checksum_valid);
             }
             ExitCode::SUCCESS
-        }
+        },
         Ok(Command::Recovery(RecoveryAction::Upgrade {
             source,
             version,
@@ -243,33 +260,35 @@ fn main() -> ExitCode {
             ) {
                 Ok(digest) => {
                     if dry_run {
-                        println!("[dry-run] Verified recovery source ({version}), SHA-256: {digest}");
+                        println!(
+                            "[dry-run] Verified recovery source ({version}), SHA-256: {digest}"
+                        );
                     } else {
                         println!("Recovery partition upgraded to {version} (SHA-256: {digest})");
                     }
                     ExitCode::SUCCESS
-                }
+                },
                 Err(err) => {
                     eprintln!("beonux-upgrade recovery upgrade: {err}");
                     ExitCode::FAILURE
-                }
+                },
             }
-        }
+        },
         Ok(Command::Clean { dry_run }) => match run_sysupdate(&["vacuum"], dry_run) {
             Ok(out) => {
                 if !out.is_empty() {
                     println!("{out}");
                 }
                 ExitCode::SUCCESS
-            }
+            },
             Err(err) => {
                 eprintln!("beonux-upgrade clean: {err}");
                 ExitCode::FAILURE
-            }
+            },
         },
         Err(err) => {
             eprintln!("beonux-upgrade: {err}");
             ExitCode::FAILURE
-        }
+        },
     }
 }

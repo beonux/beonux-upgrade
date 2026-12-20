@@ -1,3 +1,5 @@
+//! `slots.rs` module for `beonux-upgrade`.
+
 #![forbid(unsafe_code)]
 
 use crate::version::compare_versions;
@@ -11,17 +13,29 @@ pub enum BootAssessment {
     /// Entry has no `+tries-done` suffix (blessed / known good).
     Good,
     /// Entry still has remaining tries (`+N-M` where `N > 0`).
-    Pending { tries_left: u32, tries_done: u32 },
+    Pending {
+        /// Remaining unblessed boot attempts.
+        tries_left: u32,
+        /// Completed boot attempts so far.
+        tries_done: u32,
+    },
     /// Entry exhausted all boot tries (`+0-M`).
-    Failed { tries_done: u32 },
+    Failed {
+        /// Total failed boot attempts recorded.
+        tries_done: u32,
+    },
 }
 
 /// One discovered UKI boot slot under `/efi/EFI/Linux`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BootSlot {
+    /// Public API item in `beonux-upgrade`.
     pub filename: String,
+    /// Public API item in `beonux-upgrade`.
     pub image_id: String,
+    /// Public API item in `beonux-upgrade`.
     pub version: String,
+    /// Public API item in `beonux-upgrade`.
     pub assessment: BootAssessment,
 }
 
@@ -48,7 +62,7 @@ pub fn parse_uki_slot(filename: &str) -> Option<BootSlot> {
                 }
             };
             (b, state)
-        }
+        },
         None => (stem, BootAssessment::Good),
     };
 

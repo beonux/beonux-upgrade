@@ -1,3 +1,5 @@
+//! `sysupdate.rs` module for `beonux-upgrade`.
+
 #![forbid(unsafe_code)]
 
 use std::path::Path;

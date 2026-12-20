@@ -1,8 +1,12 @@
+//! Zero-dependency, memory-safe A/B OS and recovery partition upgrade library for `beonux`.
+
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
+#![deny(missing_docs)]
 
 pub mod cli;
 pub mod health;
+pub mod i18n;
 pub mod manifest;
 pub mod recovery;
 pub mod slots;
@@ -53,17 +57,30 @@ mod tests {
     #[test]
     fn version_ordering_and_rollover() {
         assert_eq!(compare_versions("0.0.1", "0.0.2").unwrap(), Ordering::Less);
-        assert_eq!(compare_versions("0.0.999", "0.1.0").unwrap(), Ordering::Less);
-        assert_eq!(compare_versions("v0.1.0", "0.1.0").unwrap(), Ordering::Equal);
+        assert_eq!(
+            compare_versions("0.0.999", "0.1.0").unwrap(),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_versions("v0.1.0", "0.1.0").unwrap(),
+            Ordering::Equal
+        );
         assert!(compare_versions("0.0.abc", "0.0.1").is_err());
     }
 
     #[test]
     fn os_release_parsing() {
-        let parsed = parse_os_release("NAME=\"Beonux\"\nIMAGE_ID=beonux-znver4\nIMAGE_VERSION='0.0.1'\n");
+        let parsed =
+            parse_os_release("NAME=\"Beonux\"\nIMAGE_ID=beonux-znver4\nIMAGE_VERSION='0.0.1'\n");
         assert_eq!(parsed.get("NAME").map(String::as_str), Some("Beonux"));
-        assert_eq!(parsed.get("IMAGE_ID").map(String::as_str), Some("beonux-znver4"));
-        assert_eq!(parsed.get("IMAGE_VERSION").map(String::as_str), Some("0.0.1"));
+        assert_eq!(
+            parsed.get("IMAGE_ID").map(String::as_str),
+            Some("beonux-znver4")
+        );
+        assert_eq!(
+            parsed.get("IMAGE_VERSION").map(String::as_str),
+            Some("0.0.1")
+        );
     }
 
     #[test]
@@ -125,15 +142,20 @@ mod tests {
         };
 
         // Reject wrong checksum
-        assert!(upgrade_recovery_from_file(&src, "0.0.2", Some(&"0".repeat(64)), &paths, false).is_err());
+        assert!(
+            upgrade_recovery_from_file(&src, "0.0.2", Some(&"0".repeat(64)), &paths, false)
+                .is_err()
+        );
 
         // Dry run writes nothing
-        let dry_hash = upgrade_recovery_from_file(&src, "0.0.2", Some(&expected), &paths, true).unwrap();
+        let dry_hash =
+            upgrade_recovery_from_file(&src, "0.0.2", Some(&expected), &paths, true).unwrap();
         assert_eq!(dry_hash, expected);
         assert!(!inspect_recovery(&paths).present);
 
         // Real atomic upgrade
-        let committed = upgrade_recovery_from_file(&src, "0.0.2", Some(&expected), &paths, false).unwrap();
+        let committed =
+            upgrade_recovery_from_file(&src, "0.0.2", Some(&expected), &paths, false).unwrap();
         assert_eq!(committed, expected);
 
         let status = inspect_recovery(&paths);
@@ -142,7 +164,8 @@ mod tests {
         assert_eq!(status.version.as_deref(), Some("0.0.2"));
         assert!(verify_file_checksum(&status.image_path, &expected).is_ok());
 
-        let loader = fs::read_to_string(paths.efi_entries_dir.join("beonux-recovery.conf")).unwrap();
+        let loader =
+            fs::read_to_string(paths.efi_entries_dir.join("beonux-recovery.conf")).unwrap();
         assert!(loader.contains("Beonux OS Recovery (0.0.2)"));
 
         let _ = fs::remove_dir_all(&dir);
@@ -167,7 +190,14 @@ mod tests {
             Command::Status { json: true }
         );
         assert_eq!(
-            Command::parse(["beonux-upgrade", "check", "--channel", "testing", "--dry-run"]).unwrap(),
+            Command::parse([
+                "beonux-upgrade",
+                "check",
+                "--channel",
+                "testing",
+                "--dry-run"
+            ])
+            .unwrap(),
             Command::Check {
                 channel: ReleaseChannel::Testing,
                 json: false,
@@ -175,7 +205,15 @@ mod tests {
             }
         );
         assert_eq!(
-            Command::parse(["beonux-upgrade", "apply", "--version", "0.0.2", "--dry-run", "--reboot"]).unwrap(),
+            Command::parse([
+                "beonux-upgrade",
+                "apply",
+                "--version",
+                "0.0.2",
+                "--dry-run",
+                "--reboot"
+            ])
+            .unwrap(),
             Command::Apply {
                 version: Some("0.0.2".to_string()),
                 dry_run: true,
@@ -216,5 +254,49 @@ mod tests {
             Command::parse(["beonux-upgrade", "clean", "--dry-run"]).unwrap(),
             Command::Clean { dry_run: true }
         );
+    }
+
+    #[test]
+    fn localization_100_percent_completeness_and_placeholder_parity() {
+        use crate::i18n::{extract_placeholders, format_message, translate, Locale, MessageKey};
+        assert_eq!(Locale::ALL.len(), 6);
+        assert_eq!(Locale::parse("en_GB.UTF-8"), Some(Locale::EnGb));
+        assert_eq!(Locale::parse("en_US.UTF-8"), Some(Locale::EnUs));
+        assert_eq!(Locale::parse("fr-FR"), Some(Locale::FrFr));
+        assert_eq!(Locale::parse("de_DE@euro"), Some(Locale::DeDe));
+        assert_eq!(Locale::parse("es"), Some(Locale::EsEs));
+        assert_eq!(Locale::parse("ja_JP.UTF-8"), Some(Locale::JaJp));
+        assert_eq!(Locale::parse("C"), None);
+        assert_eq!(
+            Locale::from_env_vars(&[None, Some("C"), Some("fr")]),
+            Locale::FrFr
+        );
+        assert_eq!(Locale::from_env_vars(&[None]), Locale::EnGb);
+        for loc in Locale::ALL {
+            assert!(!loc.code().is_empty());
+            assert!(loc.posix().ends_with(".UTF-8"));
+        }
+        for key in MessageKey::ALL {
+            let base = extract_placeholders(translate(Locale::EnGb, key));
+            for loc in Locale::ALL {
+                let text = translate(loc, key);
+                assert!(!text.trim().is_empty());
+                assert!(
+                    !text.contains("Beonux"),
+                    "capitalized brand in {loc:?}/{key:?}"
+                );
+                assert_eq!(
+                    extract_placeholders(text),
+                    base,
+                    "placeholder mismatch {loc:?}/{key:?}"
+                );
+            }
+        }
+        let msg = format_message(
+            Locale::FrFr,
+            MessageKey::UpdateAvailable,
+            &["0.0.1", "0.0.2"],
+        );
+        assert!(msg.contains("0.0.1") && msg.contains("0.0.2"));
     }
 }

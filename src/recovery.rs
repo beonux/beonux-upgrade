@@ -1,3 +1,5 @@
+//! `recovery.rs` module for `beonux-upgrade`.
+
 #![forbid(unsafe_code)]
 
 use crate::manifest::{sha256_file, verify_file_checksum};
@@ -7,7 +9,9 @@ use std::path::{Path, PathBuf};
 /// Paths used by the Beonux recovery partition manager.
 #[derive(Debug, Clone)]
 pub struct RecoveryPaths {
+    /// Public API item in `beonux-upgrade`.
     pub recovery_dir: PathBuf,
+    /// Public API item in `beonux-upgrade`.
     pub efi_entries_dir: PathBuf,
 }
 
@@ -23,10 +27,15 @@ impl Default for RecoveryPaths {
 /// Inspected state of the Beonux recovery partition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecoveryStatus {
+    /// Public API item in `beonux-upgrade`.
     pub present: bool,
+    /// Public API item in `beonux-upgrade`.
     pub version: Option<String>,
+    /// Public API item in `beonux-upgrade`.
     pub sha256_recorded: Option<String>,
+    /// Public API item in `beonux-upgrade`.
     pub checksum_valid: bool,
+    /// Public API item in `beonux-upgrade`.
     pub image_path: PathBuf,
 }
 
@@ -81,7 +90,10 @@ pub fn upgrade_recovery_from_file(
     dry_run: bool,
 ) -> Result<String, String> {
     if !source.is_file() {
-        return Err(format!("recovery source does not exist: {}", source.display()));
+        return Err(format!(
+            "recovery source does not exist: {}",
+            source.display()
+        ));
     }
     if version.trim().is_empty() || version.contains('\n') || version.contains('\r') {
         return Err("invalid recovery version string".to_string());
@@ -106,12 +118,15 @@ pub fn upgrade_recovery_from_file(
     let staging_dir = paths.recovery_dir.join(".staging");
     fs::create_dir_all(&staging_dir)
         .map_err(|e| format!("failed to create '{}': {e}", staging_dir.display()))?;
-    fs::create_dir_all(&paths.efi_entries_dir)
-        .map_err(|e| format!("failed to create '{}': {e}", paths.efi_entries_dir.display()))?;
+    fs::create_dir_all(&paths.efi_entries_dir).map_err(|e| {
+        format!(
+            "failed to create '{}': {e}",
+            paths.efi_entries_dir.display()
+        )
+    })?;
 
     let staged_file = staging_dir.join("beonux-recovery.efi.part");
-    fs::copy(source, &staged_file)
-        .map_err(|e| format!("failed to stage recovery image: {e}"))?;
+    fs::copy(source, &staged_file).map_err(|e| format!("failed to stage recovery image: {e}"))?;
 
     if let Err(err) = verify_file_checksum(&staged_file, &source_hash) {
         let _ = fs::remove_file(&staged_file);

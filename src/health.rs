@@ -1,3 +1,5 @@
+//! `health.rs` module for `beonux-upgrade`.
+
 #![forbid(unsafe_code)]
 
 use crate::version::json_escape;
@@ -7,26 +9,37 @@ use std::process::Command as ProcCommand;
 /// Result of one individual boot or pre-upgrade health check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthCheck {
+    /// Public API item in `beonux-upgrade`.
     pub name: &'static str,
+    /// Public API item in `beonux-upgrade`.
     pub passed: bool,
+    /// Public API item in `beonux-upgrade`.
     pub detail: String,
+    /// Public API item in `beonux-upgrade`.
     pub required: bool,
 }
 
 /// Aggregated verification report used by `beonux-upgrade verify` and `beonux-health.service`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthReport {
+    /// Public API item in `beonux-upgrade`.
     pub checks: Vec<HealthCheck>,
 }
 
 impl HealthReport {
+    /// Public API item in `beonux-upgrade`.
     pub fn all_required_passed(&self) -> bool {
         self.checks.iter().filter(|c| c.required).all(|c| c.passed)
     }
 
+    /// Public API item in `beonux-upgrade`.
     pub fn to_json(&self) -> String {
         let mut out = String::from("{\"healthy\":");
-        out.push_str(if self.all_required_passed() { "true" } else { "false" });
+        out.push_str(if self.all_required_passed() {
+            "true"
+        } else {
+            "false"
+        });
         out.push_str(",\"checks\":[");
         for (i, c) in self.checks.iter().enumerate() {
             if i > 0 {

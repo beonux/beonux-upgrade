@@ -8,6 +8,10 @@ repository = "https://github.com/beonux/beonux-upgrade"
 
 [dependencies]
 
+[[bench]]
+name = "upgrade_bench"
+harness = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
