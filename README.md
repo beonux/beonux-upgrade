@@ -70,7 +70,7 @@ cd beonux-upgrade
 
 ## Requirements
 
-Build with Git, Make, Python 3, Rust, Cargo and Clippy. For meaningful diagnostics use a Beonux test system with systemd, util-linux and iproute2. The control program has no third-party Rust dependencies.
+Build with Git, Make, Python 3, Rust, Cargo and Clippy. For meaningful diagnostics use a Beonux test system with systemd, util-linux and iproute2. The control program has no third-party Rust dependencies. The service expects /usr/bin/beonux-upgrade. Use PREFIX=/usr when packaging the units in a staging directory.
 
 ---
 
@@ -78,11 +78,11 @@ Build with Git, Make, Python 3, Rust, Cargo and Clippy. For meaningful diagnosti
 
 ```sh
 make build
-./target/release/beonux-ctl --help
-./target/release/beonux-ctl status
+./target/release/beonux-upgrade --help
+./target/release/beonux-upgrade status
 ```
 
-Read the image version and kernel first. The command examines the current host. Outside Beonux, unavailable tools and fallback values cannot tell you what a Beonux image supports.
+Read the image version, boot entry count and recovery status first. The command examines the current host. Missing image metadata appears as `unknown`. Use a Beonux guest to check a specific build.
 
 ---
 
@@ -131,13 +131,15 @@ See [how to measure it](docs/BENCHMARKS.md).
 
 ### A new boot has to earn your trust
 
-The boot entry starts with three tries. The health unit asks two questions. Did the sign-in service start? Has a system unit failed? The aim is to keep a working entry available if a new boot cannot pass these checks.
+The boot entry starts with three tries. The upgrade utility requires a check for failed units and a check for listening sockets outside loopback. It reports dm-verity, the greeter and the firewall separately as advisory checks. The aim is to keep a working entry available if a new boot cannot pass these checks.
 
 Those tests cannot tell whether the screen works or whether you can sign in. Before calling a build recoverable, check the previous entry, force a failed trial in a disposable VM and verify that the next successful boot returns to your files.
 
 ### Know what the command did
 
-`status` describes the host. `doctor` checks sockets and tools. In the Rust preview, `check-update` and `update` are placeholders. The separate shell wrapper in the system image calls systemd-sysupdate. Always check which executable you are using.
+Use `status` to inspect boot entries, `recovery status` to check the recovery image and `verify` to see which health checks passed. The separate image utility, `beonux-ctl`, has a different interface.
+
+**Preview an update** with `check --dry-run` and `apply --dry-run`. These commands show what systemd-sysupdate would run. They cannot confirm that a release exists or that it will boot. On a disposable test image, inspect `rollback --dry-run` before changing the boot default. The recovery image has its own upgrade command. Verify its source and digest independently before replacing it.
 
 ---
 
@@ -152,8 +154,11 @@ Read [the boot counter](systemd/sysupdate.d/10-uki.transfer), [root transfer](sy
 On the test host, compare what the utility reports with the underlying services.
 
 ```sh
-command -v beonux-ctl
-./target/release/beonux-ctl doctor
+./target/release/beonux-upgrade status --json
+./target/release/beonux-upgrade recovery status
+./target/release/beonux-upgrade check --dry-run
+./target/release/beonux-upgrade apply --dry-run
+./target/release/beonux-upgrade verify
 bootctl list
 systemctl status beonux-health.service
 ss -tulnp
@@ -181,7 +186,7 @@ Record the image hashes, entry names and boot counters before and after every tr
 
 ## Security
 
-Inspect the update source, image identity and signing policy independently. The [interactive update wrapper](bin/beonux-update) may update Flatpak apps and mise runtimes too. Its completion message is insufficient proof that the OS changed.
+Inspect the update source, image identity and signing policy independently. The [interactive update wrapper](bin/beonux-update) may upgrade mise runtimes and refresh the search index too. Its completion message is insufficient proof that the OS changed.
 
 Use [beonux-upgrade security policy](SECURITY.md) for vulnerability reports. Keep sensitive findings out of public issues.
 

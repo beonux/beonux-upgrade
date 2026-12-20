@@ -18,15 +18,15 @@ fn read_os_meta() -> (String, String, String) {
     let pretty = meta
         .get("PRETTY_NAME")
         .cloned()
-        .unwrap_or_else(|| "Beonux OS".to_string());
+        .unwrap_or_else(|| "unknown".to_string());
     let image_id = meta
         .get("IMAGE_ID")
         .cloned()
-        .unwrap_or_else(|| "beonux-znver4".to_string());
+        .unwrap_or_else(|| "unknown".to_string());
     let version = meta
         .get("IMAGE_VERSION")
         .cloned()
-        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        .unwrap_or_else(|| "unknown".to_string());
     (pretty, image_id, version)
 }
 

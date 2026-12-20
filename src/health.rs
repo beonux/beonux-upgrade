@@ -82,12 +82,14 @@ pub fn run_live_health_checks() -> HealthReport {
 
     // 2. Zero failed systemd units
     let failed_count = cmd_stdout("systemctl", &["--failed", "--no-legend", "--plain"])
-        .map(|s| s.lines().filter(|l| !l.trim().is_empty()).count())
-        .unwrap_or(0);
+        .map(|s| s.lines().filter(|l| !l.trim().is_empty()).count());
     checks.push(HealthCheck {
         name: "systemd-failed-units",
-        passed: failed_count == 0,
-        detail: format!("{failed_count} failed unit(s)"),
+        passed: failed_count == Some(0),
+        detail: failed_count.map_or_else(
+            || "systemctl unavailable or failed".to_string(),
+            |n| format!("{n} failed unit(s)"),
+        ),
         required: true,
     });
 
@@ -118,15 +120,7 @@ pub fn run_live_health_checks() -> HealthReport {
     });
 
     // 5. Listening sockets audit (zero non-loopback listening ports)
-    let non_loopback = count_non_loopback_sockets(
-        &cmd_stdout("ss", &["-tulnH"]).unwrap_or_default(),
-    );
-    checks.push(HealthCheck {
-        name: "zero-listening-ports",
-        passed: non_loopback == 0,
-        detail: format!("{non_loopback} non-loopback listening socket(s)"),
-        required: true,
-    });
+    checks.push(socket_check(cmd_stdout("ss", &["-tulnH"]).as_deref()));
 
     HealthReport { checks }
 }
@@ -146,4 +140,24 @@ pub fn count_non_loopback_sockets(ss_output: &str) -> usize {
                 || local_addr.starts_with("::1:"))
         })
         .count()
+}
+
+fn socket_check(output: Option<&str>) -> HealthCheck {
+    let count = output.map(count_non_loopback_sockets);
+    HealthCheck {
+        name: "zero-listening-ports",
+        passed: count == Some(0),
+        detail: count.map_or_else(
+            || "ss unavailable or failed".to_string(),
+            |n| format!("{n} non-loopback listening socket(s)"),
+        ),
+        required: true,
+    }
+}
+
+#[test]
+fn failed_socket_probe_cannot_approve_a_boot() {
+    assert!(!socket_check(None).passed);
+    assert!(socket_check(Some("")).passed);
+    assert!(!socket_check(Some("tcp LISTEN 0 100 0.0.0.0:80 0.0.0.0:*")).passed);
 }
