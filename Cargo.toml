@@ -4,7 +4,7 @@ version = "0.0.1"
 edition = "2021"
 description = "Zero-dependency, memory-safe control CLI for Beonux immutable workstations"
 license = "MIT"
-repository = "https://github.com/sebastienrousseau/beonux"
+repository = "https://github.com/beonux/beonux-upgrade"
 
 [dependencies]
 
