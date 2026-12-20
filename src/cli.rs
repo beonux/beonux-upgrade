@@ -85,12 +85,15 @@ impl Command {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        let mut iter = args.into_iter().map(|s| s.as_ref().to_string());
-        let _bin = iter.next();
-        let Some(cmd) = iter.next() else {
+        let all: Vec<String> = args.into_iter().map(|s| s.as_ref().to_string()).collect();
+        Self::parse_owned(&all)
+    }
+
+    fn parse_owned(all: &[String]) -> Result<Self, String> {
+        let Some(cmd) = all.get(1) else {
             return Ok(Self::Help);
         };
-        let rest: Vec<String> = iter.collect();
+        let rest = &all[2..];
 
         match cmd.as_str() {
             "status" => {

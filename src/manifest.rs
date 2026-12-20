@@ -188,9 +188,7 @@ pub fn parse_sha256sums(input: &str) -> Result<Vec<ChecksumEntry>, String> {
             continue;
         }
         let mut parts = line.split_whitespace();
-        let Some(digest) = parts.next() else {
-            continue;
-        };
+        let digest = parts.next().expect("non-empty trimmed line yields a token");
         let Some(raw_name) = parts.next() else {
             return Err(format!("line {}: missing filename", idx + 1));
         };

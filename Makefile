@@ -35,3 +35,11 @@ install: build
 
 clean:
 	@cargo clean
+
+.PHONY: lean
+lean:
+	@PATH="$$HOME/.elan/bin:$$PATH" bash -c 'cd proofs && lake build'
+
+.PHONY: telemetry
+telemetry:
+	@python3 scripts/observability.py

@@ -1,17 +1,18 @@
-//! `recovery.rs` module for `beonux-upgrade`.
+//! Recovery partition inspection and atomic upgrade staging for `beonux-upgrade`.
 
 #![forbid(unsafe_code)]
 
 use crate::manifest::{sha256_file, verify_file_checksum};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Paths used by the Beonux recovery partition manager.
 #[derive(Debug, Clone)]
 pub struct RecoveryPaths {
-    /// Public API item in `beonux-upgrade`.
+    /// Directory storing the recovery UKI, `version`, and `SHA256SUM`.
     pub recovery_dir: PathBuf,
-    /// Public API item in `beonux-upgrade`.
+    /// Directory storing `systemd-boot` loader entries.
     pub efi_entries_dir: PathBuf,
 }
 
@@ -27,15 +28,15 @@ impl Default for RecoveryPaths {
 /// Inspected state of the Beonux recovery partition.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecoveryStatus {
-    /// Public API item in `beonux-upgrade`.
+    /// Whether `beonux-recovery.efi` exists on the recovery partition.
     pub present: bool,
-    /// Public API item in `beonux-upgrade`.
+    /// Recorded recovery image version, if present.
     pub version: Option<String>,
-    /// Public API item in `beonux-upgrade`.
+    /// Recorded SHA-256 digest from `SHA256SUM`, if present.
     pub sha256_recorded: Option<String>,
-    /// Public API item in `beonux-upgrade`.
+    /// Whether the on-disk recovery UKI matches `sha256_recorded`.
     pub checksum_valid: bool,
-    /// Public API item in `beonux-upgrade`.
+    /// Full path to `beonux-recovery.efi`.
     pub image_path: PathBuf,
 }
 
@@ -74,14 +75,45 @@ pub fn render_recovery_loader_entry(version: &str) -> String {
     )
 }
 
+/// Verify a staged recovery file matches `expected_hash`, removing it on corruption.
+pub fn verify_staged_recovery_file(staged_file: &Path, expected_hash: &str) -> io::Result<()> {
+    let staged_hash = sha256_file(staged_file)?;
+    if staged_hash != expected_hash {
+        let _ = fs::remove_file(staged_file);
+        return Err(io::Error::other("post-copy integrity check failed"));
+    }
+    Ok(())
+}
+
+fn commit_recovery_files(
+    source: &Path,
+    version: &str,
+    source_hash: &str,
+    paths: &RecoveryPaths,
+) -> io::Result<()> {
+    let staging_dir = paths.recovery_dir.join(".staging");
+    fs::create_dir_all(&staging_dir)?;
+    fs::create_dir_all(&paths.efi_entries_dir)?;
+
+    let staged_file = staging_dir.join("beonux-recovery.efi.part");
+    fs::copy(source, &staged_file)?;
+    verify_staged_recovery_file(&staged_file, source_hash)?;
+
+    let final_image = paths.recovery_dir.join("beonux-recovery.efi");
+    fs::rename(&staged_file, &final_image)?;
+    fs::write(paths.recovery_dir.join("version"), format!("{version}\n"))?;
+    fs::write(
+        paths.recovery_dir.join("SHA256SUM"),
+        format!("{source_hash}  beonux-recovery.efi\n"),
+    )?;
+    fs::write(
+        paths.efi_entries_dir.join("beonux-recovery.conf"),
+        render_recovery_loader_entry(version),
+    )?;
+    Ok(())
+}
+
 /// Atomically upgrade the Beonux recovery partition from a local verified UKI/image file.
-///
-/// Steps:
-/// 1. Verify source file exists and matches `expected_sha256` (if provided).
-/// 2. Copy to `<recovery_dir>/.staging/beonux-recovery.efi.part`.
-/// 3. Re-hash the staged copy on the destination filesystem to detect media corruption.
-/// 4. Atomically rename into `<recovery_dir>/beonux-recovery.efi`.
-/// 5. Write `version`, `SHA256SUM`, and `<efi_entries_dir>/beonux-recovery.conf`.
 pub fn upgrade_recovery_from_file(
     source: &Path,
     version: &str,
@@ -89,18 +121,11 @@ pub fn upgrade_recovery_from_file(
     paths: &RecoveryPaths,
     dry_run: bool,
 ) -> Result<String, String> {
-    if !source.is_file() {
-        return Err(format!(
-            "recovery source does not exist: {}",
-            source.display()
-        ));
-    }
     if version.trim().is_empty() || version.contains('\n') || version.contains('\r') {
         return Err("invalid recovery version string".to_string());
     }
 
-    let source_hash = sha256_file(source)
-        .map_err(|e| format!("failed to hash recovery source '{}': {e}", source.display()))?;
+    let source_hash = sha256_file(source).map_err(|e| format!("failed to hash source: {e}"))?;
 
     if let Some(exp) = expected_sha256 {
         if source_hash != exp.to_ascii_lowercase() {
@@ -115,40 +140,8 @@ pub fn upgrade_recovery_from_file(
         return Ok(source_hash);
     }
 
-    let staging_dir = paths.recovery_dir.join(".staging");
-    fs::create_dir_all(&staging_dir)
-        .map_err(|e| format!("failed to create '{}': {e}", staging_dir.display()))?;
-    fs::create_dir_all(&paths.efi_entries_dir).map_err(|e| {
-        format!(
-            "failed to create '{}': {e}",
-            paths.efi_entries_dir.display()
-        )
-    })?;
+    commit_recovery_files(source, version, &source_hash, paths)
+        .map_err(|e| format!("failed to commit recovery partition: {e}"))?;
 
-    let staged_file = staging_dir.join("beonux-recovery.efi.part");
-    fs::copy(source, &staged_file).map_err(|e| format!("failed to stage recovery image: {e}"))?;
-
-    if let Err(err) = verify_file_checksum(&staged_file, &source_hash) {
-        let _ = fs::remove_file(&staged_file);
-        return Err(format!("post-copy integrity check failed: {err}"));
-    }
-
-    let final_image = paths.recovery_dir.join("beonux-recovery.efi");
-    fs::rename(&staged_file, &final_image)
-        .map_err(|e| format!("failed to commit recovery image atomically: {e}"))?;
-
-    fs::write(paths.recovery_dir.join("version"), format!("{version}\n"))
-        .map_err(|e| format!("failed to write recovery version: {e}"))?;
-    fs::write(
-        paths.recovery_dir.join("SHA256SUM"),
-        format!("{source_hash}  beonux-recovery.efi\n"),
-    )
-    .map_err(|e| format!("failed to write recovery SHA256SUM: {e}"))?;
-
-    let entry_path = paths.efi_entries_dir.join("beonux-recovery.conf");
-    fs::write(&entry_path, render_recovery_loader_entry(version))
-        .map_err(|e| format!("failed to write '{}': {e}", entry_path.display()))?;
-
-    let _ = fs::remove_dir(&staging_dir);
     Ok(source_hash)
 }

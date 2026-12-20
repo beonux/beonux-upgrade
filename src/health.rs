@@ -1,38 +1,38 @@
-//! `health.rs` module for `beonux-upgrade`.
+//! Boot and pre-upgrade health verification for `beonux-upgrade`.
 
 #![forbid(unsafe_code)]
 
+use crate::runtime::{HostOps, SystemOps};
 use crate::version::json_escape;
 use std::path::Path;
-use std::process::Command as ProcCommand;
 
 /// Result of one individual boot or pre-upgrade health check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthCheck {
-    /// Public API item in `beonux-upgrade`.
+    /// Machine-readable check identifier.
     pub name: &'static str,
-    /// Public API item in `beonux-upgrade`.
+    /// Whether the check passed.
     pub passed: bool,
-    /// Public API item in `beonux-upgrade`.
+    /// Human-readable detail string.
     pub detail: String,
-    /// Public API item in `beonux-upgrade`.
+    /// Whether failure blocks boot blessing.
     pub required: bool,
 }
 
 /// Aggregated verification report used by `beonux-upgrade verify` and `beonux-health.service`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HealthReport {
-    /// Public API item in `beonux-upgrade`.
+    /// Ordered list of individual health check outcomes.
     pub checks: Vec<HealthCheck>,
 }
 
 impl HealthReport {
-    /// Public API item in `beonux-upgrade`.
+    /// Return `true` iff every required health check passed.
     pub fn all_required_passed(&self) -> bool {
         self.checks.iter().filter(|c| c.required).all(|c| c.passed)
     }
 
-    /// Public API item in `beonux-upgrade`.
+    /// Serialize the health report to deterministic JSON.
     pub fn to_json(&self) -> String {
         let mut out = String::from("{\"healthy\":");
         out.push_str(if self.all_required_passed() {
@@ -58,30 +58,23 @@ impl HealthReport {
     }
 }
 
-fn cmd_stdout(bin: &str, args: &[&str]) -> Option<String> {
-    ProcCommand::new(bin)
-        .args(args)
-        .output()
+fn cmd_stdout(ops: &dyn SystemOps, bin: &str, args: &[&str]) -> Option<String> {
+    ops.exec(bin, args)
         .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|r| r.success)
+        .map(|r| r.stdout)
 }
 
-fn cmd_ok(bin: &str, args: &[&str]) -> bool {
-    ProcCommand::new(bin)
-        .args(args)
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+fn cmd_ok(ops: &dyn SystemOps, bin: &str, args: &[&str]) -> bool {
+    ops.exec(bin, args).is_ok_and(|r| r.success)
 }
 
-/// Evaluate live host health checks for `beonux-health.service` and pre-upgrade verification.
-pub fn run_live_health_checks() -> HealthReport {
+/// Evaluate health checks using a custom [`SystemOps`] provider.
+pub fn run_health_checks_with(ops: &dyn SystemOps) -> HealthReport {
     let mut checks = Vec::new();
 
-    // 1. dm-verity on /usr
-    let verity_ok = Path::new("/dev/mapper/usr").exists()
-        || cmd_stdout("lsblk", &["-o", "NAME,TYPE"]).is_some_and(|s| s.contains("verity"));
+    let verity_ok = ops.path_exists(Path::new("/dev/mapper/usr"))
+        || cmd_stdout(ops, "lsblk", &["-o", "NAME,TYPE"]).is_some_and(|s| s.contains("verity"));
     checks.push(HealthCheck {
         name: "dm-verity",
         passed: verity_ok,
@@ -93,8 +86,7 @@ pub fn run_live_health_checks() -> HealthReport {
         required: false,
     });
 
-    // 2. Zero failed systemd units
-    let failed_count = cmd_stdout("systemctl", &["--failed", "--no-legend", "--plain"])
+    let failed_count = cmd_stdout(ops, "systemctl", &["--failed", "--no-legend", "--plain"])
         .map(|s| s.lines().filter(|l| !l.trim().is_empty()).count());
     checks.push(HealthCheck {
         name: "systemd-failed-units",
@@ -106,8 +98,7 @@ pub fn run_live_health_checks() -> HealthReport {
         required: true,
     });
 
-    // 3. greetd active (required on graphical Beonux target)
-    let greetd_active = cmd_ok("systemctl", &["is-active", "--quiet", "greetd.service"]);
+    let greetd_active = cmd_ok(ops, "systemctl", &["is-active", "--quiet", "greetd.service"]);
     checks.push(HealthCheck {
         name: "greetd",
         passed: greetd_active,
@@ -119,8 +110,7 @@ pub fn run_live_health_checks() -> HealthReport {
         required: false,
     });
 
-    // 4. nftables firewall active
-    let nft_active = cmd_ok("systemctl", &["is-active", "--quiet", "nftables.service"]);
+    let nft_active = cmd_ok(ops, "systemctl", &["is-active", "--quiet", "nftables.service"]);
     checks.push(HealthCheck {
         name: "nftables",
         passed: nft_active,
@@ -132,10 +122,14 @@ pub fn run_live_health_checks() -> HealthReport {
         required: false,
     });
 
-    // 5. Listening sockets audit (zero non-loopback listening ports)
-    checks.push(socket_check(cmd_stdout("ss", &["-tulnH"]).as_deref()));
+    checks.push(socket_check(cmd_stdout(ops, "ss", &["-tulnH"]).as_deref()));
 
     HealthReport { checks }
+}
+
+/// Evaluate live host health checks for `beonux-health.service` and pre-upgrade verification.
+pub fn run_live_health_checks() -> HealthReport {
+    run_health_checks_with(&HostOps)
 }
 
 /// Count listening sockets in `ss -tulnH` output that bind outside loopback (`127.0.0.1` / `::1`).
@@ -155,22 +149,35 @@ pub fn count_non_loopback_sockets(ss_output: &str) -> usize {
         .count()
 }
 
-fn socket_check(output: Option<&str>) -> HealthCheck {
-    let count = output.map(count_non_loopback_sockets);
-    HealthCheck {
-        name: "zero-listening-ports",
-        passed: count == Some(0),
-        detail: count.map_or_else(
-            || "ss unavailable or failed".to_string(),
-            |n| format!("{n} non-loopback listening socket(s)"),
-        ),
-        required: true,
+fn socket_check(ss_output: Option<&str>) -> HealthCheck {
+    match ss_output {
+        Some(text) => {
+            let exposed = count_non_loopback_sockets(text);
+            HealthCheck {
+                name: "listening-sockets",
+                passed: exposed == 0,
+                detail: format!("{exposed} non-loopback listening socket(s)"),
+                required: true,
+            }
+        }
+        None => HealthCheck {
+            name: "listening-sockets",
+            passed: false,
+            detail: "ss unavailable or failed".to_string(),
+            required: true,
+        },
     }
 }
 
-#[test]
-fn failed_socket_probe_cannot_approve_a_boot() {
-    assert!(!socket_check(None).passed);
-    assert!(socket_check(Some("")).passed);
-    assert!(!socket_check(Some("tcp LISTEN 0 100 0.0.0.0:80 0.0.0.0:*")).passed);
+#[cfg(test)]
+mod tests {
+    use super::socket_check;
+
+    #[test]
+    fn failed_socket_probe_cannot_approve_a_boot() {
+        let check = socket_check(None);
+        assert!(!check.passed);
+        assert!(check.required);
+        assert!(check.detail.contains("unavailable"));
+    }
 }

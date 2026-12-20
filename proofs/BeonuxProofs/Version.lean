@@ -40,24 +40,24 @@ theorem cmpNat_swap (a b : Nat) : cmpNat a b = (cmpNat b a).swap := by
 
 /-- `cmpVersion` is reflexive for all version vectors. -/
 theorem cmpVersion_refl : ∀ v : List Nat, cmpVersion v v = Ordering.eq
-  | [] => rfl
+  | [] => by simp [cmpVersion]
   | a :: as => by
     simp [cmpVersion, cmpNat_refl, cmpVersion_refl as]
 
 /-- Patch increment strictly increases version order (`0.0.1 < 0.0.2`). -/
 theorem version_patch_increment : cmpVersion [0, 0, 1] [0, 0, 2] = Ordering.lt := by
-  decide
+  simp [cmpVersion, cmpNat]
 
 /-- Minor rollover preserves monotonic order (`0.0.999 < 0.1.0`). -/
 theorem version_minor_rollover : cmpVersion [0, 0, 999] [0, 1, 0] = Ordering.lt := by
-  decide
+  simp [cmpVersion, cmpNat]
 
 /-- Major rollover preserves monotonic order (`0.999.999 < 1.0.0`). -/
 theorem version_major_rollover : cmpVersion [0, 999, 999] [1, 0, 0] = Ordering.lt := by
-  decide
+  simp [cmpVersion, cmpNat]
 
 /-- Trailing zero segments are equivalent (`1.0 == 1.0.0`). -/
 theorem version_trailing_zero_equiv : cmpVersion [1, 0] [1, 0, 0] = Ordering.eq := by
-  decide
+  simp [cmpVersion, cmpNat]
 
 end BeonuxProofs
