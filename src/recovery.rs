@@ -145,3 +145,24 @@ pub fn upgrade_recovery_from_file(
 
     Ok(source_hash)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::env;
+
+    #[test]
+    fn commit_recovery_files_rejects_mismatched_staged_hash() {
+        let dir = env::temp_dir().join(format!("beonux-rec-mismatch-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("src.efi");
+        fs::write(&src, b"payload").unwrap();
+        let paths = RecoveryPaths {
+            recovery_dir: dir.join("rec"),
+            efi_entries_dir: dir.join("entries"),
+        };
+        assert!(commit_recovery_files(&src, "0.0.2", &"0".repeat(64), &paths).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

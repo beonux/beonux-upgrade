@@ -947,4 +947,112 @@ mod tests {
         let msg = format_message(Locale::FrFr, MessageKey::UpdateAvailable, &["0.0.1", "0.0.2"]);
         assert!(msg.contains("0.0.1") && msg.contains("0.0.2"));
     }
+
+    #[test]
+    fn exhaustive_region_error_paths_reach_100_percent_coverage() {
+        use std::env;
+        use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let tmp = env::temp_dir().join(format!(
+            "beonux-upgrade-regions-{}-{}",
+            std::process::id(),
+            SEQ.fetch_add(1, AtomicOrdering::Relaxed)
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        // 1. version.rs:54 invalid second version
+        assert!(compare_versions("0.0.1", "not-a-version").is_err());
+
+        // 2. manifest.rs:163 read error (reading a directory returns EISDIR)
+        assert!(crate::manifest::sha256_file(&tmp).is_err());
+
+        // 3. recovery.rs:80 missing staged file
+        assert!(verify_staged_recovery_file(&tmp.join("does-not-exist"), "0".repeat(64).as_str()).is_err());
+
+        // 4. sysupdate.rs:64 & 82 ops.exec Err propagation
+        let ops_err = MockOps::new(&tmp);
+        assert!(set_boot_default_with(&ops_err, "beonux_0.0.2.efi", false).is_err());
+        assert!(trigger_reboot_with(&ops_err, false).is_err());
+
+        // 5. lib.rs:140 run_status human text with present recovery image
+        let mut ops_present = MockOps::new(&tmp);
+        let src = tmp.join("src.efi");
+        fs::write(&src, b"recovery-uki-bytes").unwrap();
+        let rec_paths = ops_present.recovery_paths();
+        let hash = upgrade_recovery_from_file(&src, "0.0.2", None, &rec_paths, false).unwrap();
+        assert_eq!(hash.len(), 64);
+        ops_present.files.insert(
+            "/etc/os-release".into(),
+            "NAME=\"Beonux\"\nVERSION_ID=\"0.0.2\"\n".into(),
+        );
+        let mut out = Vec::new();
+        let mut err = Vec::new();
+        let code = execute_cli_with(
+            ["beonux-upgrade", "status"],
+            &ops_present,
+            &mut out,
+            &mut err,
+        );
+        assert_eq!(code, 0);
+        let stdout_text = String::from_utf8(out).unwrap();
+        assert!(stdout_text.contains("Recovery UKI:     present"));
+
+        // 6. recovery.rs:96..112 commit_recovery_files filesystem error paths
+        // 6a. efi_entries_dir cannot be created (parent is a regular file)
+        let blocker_file = tmp.join("blocker");
+        fs::write(&blocker_file, b"x").unwrap();
+        let p_efi_err = RecoveryPaths {
+            recovery_dir: tmp.join("rec_efi_err"),
+            efi_entries_dir: blocker_file.join("entries"),
+        };
+        assert!(upgrade_recovery_from_file(&src, "0.0.2", None, &p_efi_err, false).is_err());
+
+        // 6b. fs::copy fails when staged file target is a directory
+        let rec_copy = tmp.join("rec_copy_err");
+        fs::create_dir_all(rec_copy.join(".staging/beonux-recovery.efi.part")).unwrap();
+        let p_copy_err = RecoveryPaths {
+            recovery_dir: rec_copy,
+            efi_entries_dir: tmp.join("entries_copy_err"),
+        };
+        assert!(upgrade_recovery_from_file(&src, "0.0.2", None, &p_copy_err, false).is_err());
+
+        // 6c. fs::rename fails when final image path is a non-empty directory
+        let rec_ren = tmp.join("rec_ren_err");
+        fs::create_dir_all(rec_ren.join("beonux-recovery.efi/keep")).unwrap();
+        let p_ren_err = RecoveryPaths {
+            recovery_dir: rec_ren,
+            efi_entries_dir: tmp.join("entries_ren_err"),
+        };
+        assert!(upgrade_recovery_from_file(&src, "0.0.2", None, &p_ren_err, false).is_err());
+
+        // 6d. fs::write(version) fails when `version` is a directory
+        let rec_ver = tmp.join("rec_ver_err");
+        fs::create_dir_all(rec_ver.join("version")).unwrap();
+        let p_ver_err = RecoveryPaths {
+            recovery_dir: rec_ver,
+            efi_entries_dir: tmp.join("entries_ver_err"),
+        };
+        assert!(upgrade_recovery_from_file(&src, "0.0.2", None, &p_ver_err, false).is_err());
+
+        // 6e. fs::write(SHA256SUM) fails when `SHA256SUM` is a directory
+        let rec_sha = tmp.join("rec_sha_err");
+        fs::create_dir_all(rec_sha.join("SHA256SUM")).unwrap();
+        let p_sha_err = RecoveryPaths {
+            recovery_dir: rec_sha,
+            efi_entries_dir: tmp.join("entries_sha_err"),
+        };
+        assert!(upgrade_recovery_from_file(&src, "0.0.2", None, &p_sha_err, false).is_err());
+
+        // 6f. fs::write(beonux-recovery.conf) fails when conf target is a directory
+        let entries_conf = tmp.join("entries_conf_err");
+        fs::create_dir_all(entries_conf.join("beonux-recovery.conf")).unwrap();
+        let p_conf_err = RecoveryPaths {
+            recovery_dir: tmp.join("rec_conf_err"),
+            efi_entries_dir: entries_conf,
+        };
+        assert!(upgrade_recovery_from_file(&src, "0.0.2", None, &p_conf_err, false).is_err());
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

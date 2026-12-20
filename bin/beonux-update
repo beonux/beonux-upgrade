@@ -1,10 +1,91 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# beonux-update: Interactive and non-interactive A/B update wrapper for Beonux OS.
+# Supports "Try this update once", "Return to previous system", and "About this build"
+# while clearly stating what happens to /home personal files and app settings.
 set -euo pipefail
 
+MODE="interactive"
+DRY_RUN=0
+
+usage() {
+    cat <<'EOF'
+Usage: beonux-update [OPTIONS]
+  --try-once          Stage verified A/B update with 3 boot tries (automatic rollback if unhealthy)
+  --return-previous   Switch default boot back to the previous known-good A/B slot
+  --about             Print About this build trust summary (build ID, /usr verity, recovery slot)
+  --dry-run           Preview actions without modifying system state
+  -h, --help          Show this help message
+EOF
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --try-once) MODE="try-once"; shift ;;
+        --return-previous) MODE="return-previous"; shift ;;
+        --about) MODE="about"; shift ;;
+        --dry-run) DRY_RUN=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 1 ;;
+    esac
+done
+
+show_about() {
+    echo "=== About this build ==="
+    if [ -r /etc/os-release ]; then
+        grep -E '^(PRETTY_NAME|VERSION_ID|BUILD_ID|VARIANT_ID)=' /etc/os-release || true
+    fi
+    if command -v beonux-upgrade >/dev/null 2>&1; then
+        beonux-upgrade status || true
+    fi
+    echo "Personal files in /home remain intact across A/B updates and rollbacks."
+    echo "Note: verify third-party application data compatibility separately before rolling back."
+}
+
+case "$MODE" in
+    about)
+        show_about
+        exit 0
+        ;;
+    try-once)
+        echo "=== Try this update once ==="
+        show_about
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] beonux-upgrade check && beonux-upgrade apply --dry-run"
+            exit 0
+        fi
+        if command -v beonux-upgrade >/dev/null 2>&1; then
+            beonux-upgrade check
+            sudo beonux-upgrade apply
+        else
+            echo "[ERROR] beonux-upgrade binary not found." >&2
+            exit 1
+        fi
+        exit 0
+        ;;
+    return-previous)
+        echo "=== Return to previous system ==="
+        echo "Personal files in /home are preserved; check app-data compatibility if downgrading."
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] beonux-upgrade rollback --dry-run"
+            exit 0
+        fi
+        if command -v beonux-upgrade >/dev/null 2>&1; then
+            sudo beonux-upgrade rollback
+        elif command -v beonux-recovery >/dev/null 2>&1; then
+            sudo beonux-recovery rollback
+        else
+            echo "[ERROR] Neither beonux-upgrade nor beonux-recovery found." >&2
+            exit 1
+        fi
+        exit 0
+        ;;
+esac
+
 echo "=== Beonux System Upgrade ==="
-if command -v beonux-upgrade >/dev/null 2>&1; then
-    beonux-upgrade status || true
-fi
+show_about
 echo
 
 if command -v mise >/dev/null 2>&1; then

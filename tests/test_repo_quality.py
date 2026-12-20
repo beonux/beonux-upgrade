@@ -64,6 +64,36 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
                     if not node.name.startswith("_"):
                         self.assertIsNotNone(ast.get_docstring(node), f"{p}:{node.name}")
 
+    def test_sysupdate_definitions_target_canonical_usr_layout(self):
+        """Verify sysupdate.d definitions match Core's hermetic /usr EROFS + dm-verity layout."""
+        sysupdate_dir = Path(ROOT, "systemd/sysupdate.d")
+        expected = {
+            "20-root-verity.transfer": ("MatchPartitionType=usr-verity", "%M_@v.usr-verity.@u.raw.zst"),
+            "25-root-verity-sig.transfer": ("MatchPartitionType=usr-verity-sig", "%M_@v.usr-verity-sig.@u.raw.zst"),
+            "30-root.transfer": ("MatchPartitionType=usr", "%M_@v.usr.@u.raw.zst"),
+            "90-uki.transfer": ("PathRelativeTo=boot", "Path=/EFI/Linux"),
+        }
+        self.assertFalse((sysupdate_dir / "10-uki.transfer").exists())
+        for fname, needles in expected.items():
+            body = (sysupdate_dir / fname).read_text(encoding="utf-8")
+            for needle in needles:
+                self.assertIn(needle, body, f"{fname} missing {needle}")
+
+    def test_beonux_update_try_once_return_previous_and_about(self):
+        """Verify beonux-update supports --try-once, --return-previous, and --about cleanly."""
+        import subprocess
+
+        upd = Path(ROOT, "bin/beonux-update")
+        for args, needle in (
+            (["--help"], "--try-once"),
+            (["--about"], "Personal files in /home remain intact"),
+            (["--try-once", "--dry-run"], "[dry-run] beonux-upgrade check"),
+            (["--return-previous", "--dry-run"], "[dry-run] beonux-upgrade rollback"),
+        ):
+            res = subprocess.run(["bash", str(upd), *args], capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, f"{args}: {res.stderr}")
+            self.assertIn(needle, res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

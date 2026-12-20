@@ -5,7 +5,7 @@
 | Rust preview | Checking status | Local diagnostics | Cargo |
 | Image wrapper | Reviewing update execution | systemd-sysupdate calls | A provisioned test image |
 
-Read [the boot counter](../systemd/sysupdate.d/10-uki.transfer), [root transfer](../systemd/sysupdate.d/30-root.transfer) and [health service](../systemd/system/beonux-health.service) together. The source image declares a separate `usr` partition while these transfer definitions target `root`. Verify the mapping and release payloads before enabling updates.
+Read [the boot counter](../systemd/sysupdate.d/90-uki.transfer), [root transfer](../systemd/sysupdate.d/30-root.transfer) and [health service](../systemd/system/beonux-health.service) together. The source image declares a separate `usr` partition while these transfer definitions target `root`. Verify the mapping and release payloads before enabling updates.
 
 - [CLI implementation](../src/main.rs) and [argument handling](../src/lib.rs)
 - [Transfer definitions](../systemd/sysupdate.d/)

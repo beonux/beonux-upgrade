@@ -4,12 +4,13 @@ ProtectVersion=%A
 [Source]
 Type=url-file
 Path=https://github.com/beonux/beonux-src/releases/latest/download
-MatchPattern=%M_@v.root.raw.zst
+MatchPattern=%M_@v.usr.@u.raw.zst
 
 [Target]
 Type=partition
 Path=auto
-MatchPartitionType=root
-MatchPattern=%M_@v
+MatchPartitionType=usr
+MatchPattern=usr_@v
+PartitionNoAuto=no
 ReadOnly=yes
 InstancesMax=2

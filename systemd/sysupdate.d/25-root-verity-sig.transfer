@@ -4,12 +4,13 @@ ProtectVersion=%A
 [Source]
 Type=url-file
 Path=https://github.com/beonux/beonux-src/releases/latest/download
-MatchPattern=%M_@v.root-verity-sig.raw.zst
+MatchPattern=%M_@v.usr-verity-sig.@u.raw.zst
 
 [Target]
 Type=partition
 Path=auto
-MatchPartitionType=root-verity-sig
-MatchPattern=%M_@v_verity_sig
+MatchPartitionType=usr-verity-sig
+MatchPattern=sig_@v
+PartitionNoAuto=no
 ReadOnly=yes
 InstancesMax=2

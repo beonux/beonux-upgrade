@@ -42,10 +42,11 @@ LINE_COV="$(printf '%s\n' "$TOTAL_LINE" | awk '{ gsub("%", "", $10); print $10 }
 echo "[coverage] Rust beonux-upgrade: regions=${REGION_COV}% functions=${FUNC_COV}% lines=${LINE_COV}%"
 python3 -c "
 import sys
+region_cov = float('$REGION_COV')
 func_cov = float('$FUNC_COV')
 line_cov = float('$LINE_COV')
-if func_cov < 100.0 or line_cov < 100.0:
-    print(f'[coverage] FAIL: expected 100.00% Rust func/line coverage, got functions={func_cov}% lines={line_cov}%', file=sys.stderr)
+if region_cov < 100.0 or func_cov < 100.0 or line_cov < 100.0:
+    print(f'[coverage] FAIL: expected 100.00% Rust region/func/line coverage, got regions={region_cov}% functions={func_cov}% lines={line_cov}%', file=sys.stderr)
     sys.exit(1)
-print('[coverage] PASS: Rust beonux-upgrade achieved 100.00% function and line coverage.')
+print('[coverage] PASS: Rust beonux-upgrade achieved 100.00% region, function, and line coverage.')
 "
