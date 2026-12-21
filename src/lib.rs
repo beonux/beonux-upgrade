@@ -208,7 +208,7 @@ fn execute_cli_owned<W: Write, E: Write>(
             json,
             dry_run,
         }) => {
-            let mut cmd_args = vec!["check"];
+            let mut cmd_args = vec!["check-new"];
             if json {
                 cmd_args.push("--json=short");
             }
@@ -594,6 +594,9 @@ mod tests {
         let slots = discover_slots(&dir);
         assert_eq!(slots.len(), 4);
         let rb = select_rollback_slot(&slots, "beonux-znver4", "0.0.2").unwrap();
+        assert_eq!(rb.assessment, BootAssessment::Good);
+        let trials = [parse_uki_slot("beonux-v3_0.0.1-dev.18+3.efi").unwrap()];
+        assert!(select_rollback_slot(&trials, "beonux-v3", "0.0.1-dev.19").is_none());
         assert_eq!(rb.version, "0.0.1");
         assert!(select_rollback_slot(&slots, "other-id", "0.0.1").is_none());
         let _ = fs::remove_dir_all(&dir);
@@ -802,14 +805,14 @@ mod tests {
         assert!(r.checks[0].passed && !r.checks[1].passed);
 
         // Check / Apply / Clean / Rollback success + error + reboot branches
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check", "--json=short"], ok(""));
+        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check-new", "--json=short"], ok(""));
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check", "--json"]).0, 0);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check"], ok("0.0.3"));
+        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check-new"], ok("0.0.3"));
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 0);
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check", "--dry-run"]).0, 0);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check"], fail("out-err", ""));
+        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check-new"], fail("out-err", ""));
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 1);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check"], fail("", "stderr-err"));
+        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check-new"], fail("", "stderr-err"));
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 1);
 
         ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["update", "0.0.3"], ok("updated"));

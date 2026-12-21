@@ -61,13 +61,20 @@ show_about() {
     echo "Note: verify third-party application data compatibility separately before rolling back."
 }
 
-find_latest_trial_uki() {
-    local linux_dir="${EFI_DIR}/EFI/Linux"
-    if [ ! -d "$linux_dir" ]; then
-        return 0
-    fi
-    find "$linux_dir" -maxdepth 1 -type f \( -name 'beonux-*.efi' -o -name 'beonux_*.efi' \) \
-        ! -name 'beonux-recovery*.efi' -printf '%f\n' | sort -V | tail -n 1
+trial_entry() {
+    # bootctl supplies the entry ID used by firmware. The path retains boot counters.
+    "$BOOTCTL_BIN" list --json=short | python3 -c '
+import json, sys
+from pathlib import Path
+
+expected = sys.argv[1]
+entries = [entry for entry in json.load(sys.stdin)
+           if entry.get("triesLeft", 0) > 0
+           and Path(entry.get("path", "")).name.split("+", 1)[0] == expected]
+if len(entries) != 1 or not entries[0].get("id"):
+    sys.exit("Expected exactly one bootable trial for " + expected)
+print(entries[0]["id"])
+' "$1"
 }
 
 detect_booted_entry() {
@@ -121,10 +128,6 @@ PY
             fi
         fi
     fi
-    local loader_conf="${EFI_DIR}/loader/loader.conf"
-    if [ -r "$loader_conf" ] && grep -Eq "^default[[:space:]]+${expected}$" "$loader_conf"; then
-        return 0
-    fi
     return 1
 }
 
@@ -148,14 +151,23 @@ case "$MODE" in
             echo "[ERROR] ${BOOTCTL_BIN} binary not found; cannot arm single-boot oneshot trial." >&2
             exit 1
         fi
-        "$UPGRADE_BIN" check
-        # `beonux-upgrade apply` leaves reboot disabled by default.
-        run_priv "$UPGRADE_BIN" apply
-        CANDIDATE="$(find_latest_trial_uki)"
-        if [ -z "$CANDIDATE" ]; then
-            echo "[ERROR] No candidate UKI found under ${EFI_DIR}/EFI/Linux after apply." >&2
+        VERSION="$("$UPGRADE_BIN" check)"
+        if [[ ! "$VERSION" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
+            echo "[ERROR] No usable candidate version was reported." >&2
             exit 1
         fi
+        BOOTED_ENTRY="$(detect_booted_entry)"
+        if [[ ! "$BOOTED_ENTRY" =~ ^(beonux(-[[:alnum:]-]+)?)_[[:alnum:]._-]+\.efi$ ]] ||
+           [ ! -f "${EFI_DIR}/EFI/Linux/${BOOTED_ENTRY}" ]; then
+            echo "[ERROR] A blessed Beonux boot entry is required before starting a trial." >&2
+            exit 1
+        fi
+        IMAGE_ID="${BASH_REMATCH[1]}"
+        # Explicitly retain the current default before a newer version appears.
+        run_priv "$BOOTCTL_BIN" set-default "$BOOTED_ENTRY"
+        confirm_default_entry "$BOOTED_ENTRY" || { echo "[ERROR] Cannot confirm fallback entry." >&2; exit 1; }
+        run_priv "$UPGRADE_BIN" apply --version "$VERSION"
+        CANDIDATE="$(trial_entry "${IMAGE_ID}_${VERSION}")"
         run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE"
         echo "Armed single-boot oneshot trial for ${CANDIDATE}. Next reboot will revert automatically unless you run: beonux-update --keep"
         exit 0
@@ -165,6 +177,9 @@ case "$MODE" in
         if [ "$DRY_RUN" -eq 1 ]; then
             echo "[dry-run] ${BLESS_BIN} good && ${BOOTCTL_BIN} set-default <booted-entry> (verified)"
             exit 0
+        fi
+        if [[ -z "${BEONUX_BLESS_BIN:-}" && -x /usr/lib/systemd/systemd-bless-boot ]]; then
+            BLESS_BIN=/usr/lib/systemd/systemd-bless-boot
         fi
         if ! command -v "$BLESS_BIN" >/dev/null 2>&1; then
             echo "[ERROR] ${BLESS_BIN} not found; cannot bless current boot slot." >&2

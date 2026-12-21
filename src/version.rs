@@ -50,6 +50,16 @@ pub fn compare_versions(a: &str, b: &str) -> Result<Ordering, String> {
             .collect()
     };
 
+    // Core CI qualifies successive 0.0.1-dev.N builds before promoting 0.0.1.
+    fn build_version(s: &str) -> Result<(&str, Option<u64>), String> {
+        match s.split_once("-dev.") {
+            Some((base, build)) => Ok((base, Some(build.parse::<u64>()
+                .map_err(|_| format!("invalid development build: {build}"))?))),
+            None => Ok((s, None)),
+        }
+    }
+    let (a, a_build) = build_version(a)?;
+    let (b, b_build) = build_version(b)?;
     let va = parse(a)?;
     let vb = parse(b)?;
     let max_len = va.len().max(vb.len());
@@ -61,7 +71,12 @@ pub fn compare_versions(a: &str, b: &str) -> Result<Ordering, String> {
             non_eq => return Ok(non_eq),
         }
     }
-    Ok(Ordering::Equal)
+    Ok(match (a_build, b_build) {
+        (Some(lhs), Some(rhs)) => lhs.cmp(&rhs),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    })
 }
 
 /// Parse `/usr/lib/os-release` key-value content safely.

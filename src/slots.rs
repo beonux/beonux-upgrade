@@ -98,7 +98,7 @@ pub fn discover_slots(efi_linux_dir: &Path) -> Vec<BootSlot> {
 }
 
 /// Choose the best rollback target slot given all discovered slots and the currently running version.
-/// Never selects a `Failed` slot (`+0-M`) or the currently running version.
+/// Only selects a blessed slot; never selects a `Failed` slot (`+0-M`) or the currently running version.
 pub fn select_rollback_slot<'a>(
     slots: &'a [BootSlot],
     current_image_id: &str,
@@ -107,6 +107,6 @@ pub fn select_rollback_slot<'a>(
     slots.iter().find(|s| {
         s.image_id == current_image_id
             && s.version != current_version
-            && !matches!(s.assessment, BootAssessment::Failed { .. })
+            && s.assessment == BootAssessment::Good
     })
 }
