@@ -498,8 +498,13 @@ mod tests {
         assert_eq!(compare_versions("0.1.0", "0.0.999").unwrap(), Ordering::Greater);
         assert_eq!(compare_versions("v0.1.0", "0.1.0").unwrap(), Ordering::Equal);
         assert_eq!(compare_versions("1.0", "1.0.0").unwrap(), Ordering::Equal);
+        assert_eq!(compare_versions("0.0.1-dev.1", "0.0.1-dev.2").unwrap(), Ordering::Less);
+        assert_eq!(compare_versions("0.0.1-dev.2", "0.0.1").unwrap(), Ordering::Less);
+        assert_eq!(compare_versions("0.0.1", "0.0.1-dev.2").unwrap(), Ordering::Greater);
         assert!(compare_versions("", "0.0.1").is_err());
         assert!(compare_versions("0.0.abc", "0.0.1").is_err());
+        assert!(compare_versions("0.0.1-dev.bad", "0.0.1").is_err());
+        assert!(compare_versions("0.0.1", "0.0.1-dev.bad").is_err());
 
         let meta = parse_os_release("# c\n\nNAME=\"beonux\"\nBAD-KEY=1\n=no\nNOEQ\nID='beonux'\n");
         assert_eq!(meta.get("NAME").map(String::as_str), Some("beonux"));
