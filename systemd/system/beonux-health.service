@@ -1,0 +1,15 @@
+[Unit]
+Description=Beonux Boot Health Verification (A/B Rollback Gate)
+After=greetd.service
+Before=boot-complete.target systemd-bless-boot.service
+Wants=greetd.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=120
+ExecStart=/usr/bin/systemctl is-active --quiet greetd.service
+ExecStart=/usr/libexec/beonux-check-failed-units
+RemainAfterExit=yes
+
+[Install]
+RequiredBy=boot-complete.target

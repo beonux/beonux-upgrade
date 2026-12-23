@@ -1,0 +1,61 @@
+[package]
+name = "beonux-upgrade-fuzz"
+version = "0.0.1"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+beonux-upgrade = { path = ".." }
+
+[[bin]]
+name = "fuzz_sha256_bytes"
+path = "fuzz_targets/fuzz_sha256_bytes.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_sha256sums"
+path = "fuzz_targets/fuzz_sha256sums.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_compare_versions"
+path = "fuzz_targets/fuzz_compare_versions.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_os_release"
+path = "fuzz_targets/fuzz_os_release.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_uki_slot"
+path = "fuzz_targets/fuzz_uki_slot.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_cli_parse"
+path = "fuzz_targets/fuzz_cli_parse.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_sockets"
+path = "fuzz_targets/fuzz_sockets.rs"
+test = false
+doc = false
+bench = false
