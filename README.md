@@ -186,7 +186,7 @@ Record the image hashes, entry names and boot counters before and after every tr
 
 ## Security
 
-Inspect the update source, image identity and signing policy independently. The [interactive update wrapper](bin/beonux-update) may upgrade mise runtimes and refresh the search index too. Its completion message is insufficient proof that the OS changed.
+Inspect the update source, image identity and signing policy independently. The [interactive update wrapper](bin/beonux-update) offers a one-boot trial, confirmation and rollback. Choose the separate developer-tools action to update mise runtimes and refresh the search index.
 
 Use [beonux-upgrade security policy](SECURITY.md) for vulnerability reports. Keep sensitive findings out of public issues.
 
