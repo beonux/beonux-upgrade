@@ -13,7 +13,6 @@ EFI_DIR="${BEONUX_EFI_DIR:-/efi}"
 UPGRADE_BIN="${BEONUX_UPGRADE_BIN:-beonux-upgrade}"
 BOOTCTL_BIN="${BEONUX_BOOTCTL_BIN:-bootctl}"
 BLESS_BIN="${BEONUX_BLESS_BIN:-systemd-bless-boot}"
-RECOVERY_BIN="${BEONUX_RECOVERY_BIN:-beonux-recovery}"
 
 usage() {
     cat <<'EOF'
@@ -63,7 +62,7 @@ show_about() {
 
 trial_entry() {
     # bootctl supplies the entry ID used by firmware. The path retains boot counters.
-    "$BOOTCTL_BIN" list --json=short | python3 -c '
+    run_priv "$BOOTCTL_BIN" list --json=short | python3 -c '
 import json, sys
 from pathlib import Path
 
@@ -84,7 +83,7 @@ detect_booted_entry() {
     fi
     if command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
         local json
-        json="$("$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
+        json="$(run_priv "$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
         if [ -n "$json" ]; then
             local found
             found="$(python3 - "$json" <<'PY'
@@ -112,7 +111,7 @@ confirm_default_entry() {
     local expected="$1"
     if command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
         local json
-        json="$("$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
+        json="$(run_priv "$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
         if [ -n "$json" ]; then
             if python3 - "$json" "$expected" <<'PY'
 import json, sys
@@ -151,14 +150,14 @@ case "$MODE" in
             echo "[ERROR] ${BOOTCTL_BIN} binary not found; cannot arm single-boot oneshot trial." >&2
             exit 1
         fi
-        VERSION="$("$UPGRADE_BIN" check)"
+        VERSION="$(run_priv "$UPGRADE_BIN" check)"
         if [[ ! "$VERSION" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
             echo "[ERROR] No usable candidate version was reported." >&2
             exit 1
         fi
         BOOTED_ENTRY="$(detect_booted_entry)"
         if [[ ! "$BOOTED_ENTRY" =~ ^(beonux(-[[:alnum:]-]+)?)_[[:alnum:]._-]+\.efi$ ]] ||
-           [ ! -f "${EFI_DIR}/EFI/Linux/${BOOTED_ENTRY}" ]; then
+           ! run_priv test -f "${EFI_DIR}/EFI/Linux/${BOOTED_ENTRY}"; then
             echo "[ERROR] A blessed Beonux boot entry is required before starting a trial." >&2
             exit 1
         fi
@@ -190,15 +189,16 @@ case "$MODE" in
             exit 1
         fi
         BOOTED_ENTRY="$(detect_booted_entry || true)"
-        if [ -z "$BOOTED_ENTRY" ]; then
+        if [[ ! "$BOOTED_ENTRY" =~ ^beonux(-[[:alnum:]-]+)?_[[:alnum:]._-]+(\+[0-9]+(-[0-9]+)?)?\.efi$ ]]; then
             echo "[ERROR] Could not determine the currently booted entry; refusing to guess or report success." >&2
             exit 1
         fi
         run_priv "$BLESS_BIN" good
         # After blessing, strip any +<tries>(-<done>) counter from the entry ID if present.
         PIN_ENTRY="$(printf '%s' "$BOOTED_ENTRY" | sed -E 's/\+[0-9]+(-[0-9]+)?(\.efi)$/\2/')"
-        if [ ! -f "${EFI_DIR}/EFI/Linux/${PIN_ENTRY}" ] && [ -f "${EFI_DIR}/EFI/Linux/${BOOTED_ENTRY}" ]; then
-            PIN_ENTRY="$BOOTED_ENTRY"
+        if ! run_priv test -f "${EFI_DIR}/EFI/Linux/${PIN_ENTRY}"; then
+            echo "[ERROR] Blessed boot entry is missing from the EFI partition." >&2
+            exit 1
         fi
         run_priv "$BOOTCTL_BIN" set-default "$PIN_ENTRY"
         if ! confirm_default_entry "$PIN_ENTRY"; then
@@ -212,17 +212,10 @@ case "$MODE" in
         echo "=== Return to previous system ==="
         echo "Personal files in /home are preserved; check app-data compatibility if downgrading."
         if [ "$DRY_RUN" -eq 1 ]; then
-            echo "[dry-run] ${RECOVERY_BIN} --efi ${EFI_DIR} rollback"
+            echo "[dry-run] ${UPGRADE_BIN} rollback"
             exit 0
         fi
-        if command -v "$RECOVERY_BIN" >/dev/null 2>&1; then
-            run_priv "$RECOVERY_BIN" --efi "$EFI_DIR" rollback
-        elif command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
-            run_priv "$UPGRADE_BIN" rollback
-        else
-            echo "[ERROR] Neither ${RECOVERY_BIN} nor ${UPGRADE_BIN} found." >&2
-            exit 1
-        fi
+        run_priv "$UPGRADE_BIN" rollback
         exit 0
         ;;
 esac
@@ -231,23 +224,19 @@ echo "=== Beonux System Upgrade ==="
 show_about
 echo
 
-if command -v mise >/dev/null 2>&1; then
-    echo "-> Upgrading mise developer runtimes..."
-    mise upgrade --yes || true
-fi
-
-if command -v beonux-search >/dev/null 2>&1; then
-    echo "-> Refreshing shared SQLite FTS5 search index..."
-    beonux-search --reindex >/dev/null 2>&1 || true
-fi
-
-echo "-> Checking verified A/B OS releases (systemd-sysupdate)..."
-if command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
-    if "$UPGRADE_BIN" check; then
-        run_priv "$UPGRADE_BIN" apply || true
-    fi
-fi
-
-echo
-echo "OS /usr updates use verified A/B EROFS + dm-verity images (beonux-upgrade status)."
-read -r -p "Press Enter to close..." _
+printf '%s\n' '1. Try an update once' '2. Keep this update' '3. Return to the previous system' '4. Close' '5. Refresh developer tools and search index'
+read -r -p "Choose an action [4]: " action || exit 0
+options=(--efi "$EFI_DIR")
+if (( DRY_RUN )); then options+=(--dry-run); fi
+case "$action" in
+    1) exec "$0" "${options[@]}" --try-once ;;
+    2) exec "$0" "${options[@]}" --keep ;;
+    3) exec "$0" "${options[@]}" --return-previous ;;
+    ""|4) exit 0 ;;
+    5)
+        if (( DRY_RUN )); then echo "[dry-run] Refresh developer tools and search index"; exit 0; fi
+        if command -v mise >/dev/null; then mise upgrade --yes; fi
+        if command -v beonux-search >/dev/null; then beonux-search --reindex; fi
+        ;;
+    *) echo "Unknown action." >&2; exit 1 ;;
+esac
