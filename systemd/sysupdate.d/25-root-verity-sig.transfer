@@ -3,7 +3,7 @@ ProtectVersion=%A
 
 [Source]
 Type=url-file
-Path=https://github.com/beonux/beonux-src/releases/latest/download
+Path=https://github.com/beonux/beonux-core/releases/latest/download
 MatchPattern=%M_@v.usr-verity-sig.@u.raw.zst
 
 [Target]

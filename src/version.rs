@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 
-use beonux_core::version_rank;
+use beonux_decisions::version_rank;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -80,7 +80,7 @@ pub fn compare_versions(a: &str, b: &str) -> Result<Ordering, String> {
     })
 }
 
-/// The rank `beonux-core` gives a version such as `0.0.2` or `0.0.2-dev.7`.
+/// The rank `beonux-decisions` gives a version such as `0.0.2` or `0.0.2-dev.7`.
 ///
 /// `None` if the text is not three numbers with an optional build, or if a
 /// number does not fit. The build number `u32::MAX` stands for a finished

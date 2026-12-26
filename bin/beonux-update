@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
 # SPDX-License-Identifier: MIT OR Apache-2.0
 #
-# beonux-update: Unified A/B update wrapper shipped identically in beonux-src and beonux-upgrade.
+# beonux-update: Unified A/B update wrapper shipped identically in beonux-core and beonux-upgrade.
 # Supports read-only --about ("About this build"), single-boot --try-once ("Try this update once"),
 # strict verified --keep ("Keep this update"), and --return-previous ("Return to previous system").
 set -euo pipefail

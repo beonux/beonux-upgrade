@@ -27,8 +27,8 @@ flowchart TD
 - **Formal Specification (`proofs/BeonuxUpgradeProofs`):** Lean 4.37.1 proofs
   verifying version monotonicity, 6-locale i18n totality, domain invariants,
   and formal security properties (`Security.lean`) with zero `sorry`/`admit`/`axiom`.
-- **Decisions (`beonux-core`):** Which copy a rollback starts is decided by
-  `is_fallback` in [beonux-core](https://github.com/beonux/beonux-core), pinned by
+- **Decisions (`beonux-decisions`):** Which copy a rollback starts is decided by
+  `is_fallback` in [beonux-decisions](https://github.com/beonux/beonux-decisions), pinned by
   commit. It is our own crate and the only dependency.
 - **Fuzzing (`fuzz/`):** ClusterFuzzLite targets with deterministic seed corpora
   for continuous PR and batch fuzzing.

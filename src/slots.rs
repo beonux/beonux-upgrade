@@ -3,7 +3,7 @@
 #![forbid(unsafe_code)]
 
 use crate::version::{compare_versions, version_rank_of};
-use beonux_core::is_fallback;
+use beonux_decisions::is_fallback;
 use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;
@@ -100,7 +100,7 @@ pub fn discover_slots(efi_linux_dir: &Path) -> Vec<BootSlot> {
 
 /// Choose the copy a rollback starts, or `None` if there is nothing to go back to.
 ///
-/// `beonux_core::is_fallback` decides: a blessed copy older than the running
+/// `beonux_decisions::is_fallback` decides: a blessed copy older than the running
 /// version, and the newest of those. This function only gathers what it needs.
 /// A copy whose version cannot be ranked is left out.
 pub fn select_rollback_slot<'a>(

@@ -3,13 +3,13 @@
 version = 4
 
 [[package]]
-name = "beonux-core"
+name = "beonux-decisions"
 version = "0.0.1"
-source = "git+https://github.com/beonux/beonux-core?rev=aa5bb4792e5dded3a2b715c26bdabb261e46a285#aa5bb4792e5dded3a2b715c26bdabb261e46a285"
+source = "git+https://github.com/beonux/beonux-decisions?rev=d19bb49acab9e137a30e022a10219578b36b1cb4#d19bb49acab9e137a30e022a10219578b36b1cb4"
 
 [[package]]
 name = "beonux-upgrade"
 version = "0.0.1"
 dependencies = [
- "beonux-core",
+ "beonux-decisions",
 ]
