@@ -2,11 +2,13 @@
 name = "beonux-upgrade"
 version = "0.0.1"
 edition = "2021"
-description = "Zero-dependency, memory-safe A/B OS and recovery partition upgrade utility for Beonux"
+description = "Memory-safe A/B OS and recovery partition upgrade utility for Beonux"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/beonux/beonux-upgrade"
 
 [dependencies]
+# Our own crate, and the only dependency. Pinned by commit.
+beonux-core = { git = "https://github.com/beonux/beonux-core", rev = "aa5bb4792e5dded3a2b715c26bdabb261e46a285" }
 
 [[bench]]
 name = "upgrade_bench"

@@ -2,7 +2,7 @@
 
 ## Overview
 
-`beonux/beonux-upgrade` provides the Zero-dependency Rust A/B update engine, SHA-256 manifest verifier, health checker, and atomic recovery partition updater.
+`beonux/beonux-upgrade` provides the Rust A/B update engine, SHA-256 manifest verifier, health checker, and atomic recovery partition updater.
 Every build, test, formal proof, and supply-chain verification step executes
 deterministically with zero unapproved third-party dependencies.
 
@@ -27,6 +27,9 @@ flowchart TD
 - **Formal Specification (`proofs/BeonuxUpgradeProofs`):** Lean 4.37.1 proofs
   verifying version monotonicity, 6-locale i18n totality, domain invariants,
   and formal security properties (`Security.lean`) with zero `sorry`/`admit`/`axiom`.
+- **Decisions (`beonux-core`):** Which copy a rollback starts is decided by
+  `is_fallback` in [beonux-core](https://github.com/beonux/beonux-core), pinned by
+  commit. It is our own crate and the only dependency.
 - **Fuzzing (`fuzz/`):** ClusterFuzzLite targets with deterministic seed corpora
   for continuous PR and batch fuzzing.
 - **Localization (`scripts/i18n_catalog.py` or `src/i18n.rs`):** Zero-dependency

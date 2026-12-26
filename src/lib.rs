@@ -1,4 +1,4 @@
-//! Zero-dependency, memory-safe A/B OS and recovery partition upgrade library for `beonux`.
+//! Memory-safe A/B OS and recovery partition upgrade library for `beonux`.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
@@ -265,7 +265,7 @@ fn execute_cli_owned<W: Write, E: Write>(
             let Some(target) = select_rollback_slot(&slots, &image_id, &current_ver) else {
                 let _ = writeln!(
                     stderr,
-                    "beonux-upgrade rollback: no verified fallback slot found for {image_id} (current {current_ver})"
+                    "beonux-upgrade rollback: no older, verified copy of {image_id} to go back to (running {current_ver})"
                 );
                 return 1;
             };

@@ -2,7 +2,8 @@
 
 #![forbid(unsafe_code)]
 
-use crate::version::compare_versions;
+use crate::version::{compare_versions, version_rank_of};
+use beonux_core::is_fallback;
 use std::cmp::Ordering;
 use std::fs;
 use std::path::Path;
@@ -97,16 +98,81 @@ pub fn discover_slots(efi_linux_dir: &Path) -> Vec<BootSlot> {
     slots
 }
 
-/// Choose the best rollback target slot given all discovered slots and the currently running version.
-/// Only selects a blessed slot; never selects a `Failed` slot (`+0-M`) or the currently running version.
+/// Choose the copy a rollback starts, or `None` if there is nothing to go back to.
+///
+/// `beonux_core::is_fallback` decides: a blessed copy older than the running
+/// version, and the newest of those. This function only gathers what it needs.
+/// A copy whose version cannot be ranked is left out.
 pub fn select_rollback_slot<'a>(
     slots: &'a [BootSlot],
     current_image_id: &str,
     current_version: &str,
 ) -> Option<&'a BootSlot> {
-    slots.iter().find(|s| {
-        s.image_id == current_image_id
-            && s.version != current_version
-            && s.assessment == BootAssessment::Good
-    })
+    let running = version_rank_of(current_version)?;
+    let copies: Vec<(&BootSlot, u128, bool)> = slots
+        .iter()
+        .filter_map(|s| {
+            let good =
+                s.image_id == current_image_id && s.assessment == BootAssessment::Good;
+            Some((s, version_rank_of(&s.version)?, good))
+        })
+        .collect();
+    copies
+        .iter()
+        .find(|(_, rank, good)| {
+            copies
+                .iter()
+                .all(|(_, other, other_good)| {
+                    is_fallback(running, *rank, *good, *other, *other_good)
+                })
+        })
+        .map(|(slot, _, _)| *slot)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slots(names: &[&str]) -> Vec<BootSlot> {
+        names.iter().filter_map(|n| parse_uki_slot(n)).collect()
+    }
+
+    fn target(names: &[&str], running: &str) -> Option<String> {
+        select_rollback_slot(&slots(names), "beonux-v3", running).map(|s| s.version.clone())
+    }
+
+    #[test]
+    fn a_second_rollback_does_not_move_forward() {
+        let both = ["beonux-v3_0.0.2.efi", "beonux-v3_0.0.1.efi"];
+        assert_eq!(target(&both, "0.0.2").as_deref(), Some("0.0.1"));
+        assert_eq!(target(&both, "0.0.1"), None);
+    }
+
+    #[test]
+    fn the_newest_older_good_copy_wins_in_any_order() {
+        let mut names = [
+            "beonux-v3_0.0.1.efi",
+            "beonux-v3_0.0.10.efi",
+            "beonux-v3_0.0.9.efi",
+            "beonux-v3_0.0.11+2-1.efi",
+            "beonux-v3_0.0.12+0-3.efi",
+            "beonux-iso_0.0.13.efi",
+        ];
+        assert_eq!(target(&names, "0.0.14").as_deref(), Some("0.0.10"));
+        names.reverse();
+        assert_eq!(target(&names, "0.0.14").as_deref(), Some("0.0.10"));
+    }
+
+    #[test]
+    fn development_builds_come_before_their_release() {
+        let names = ["beonux-v3_0.0.1.efi", "beonux-v3_0.0.1-dev.51.efi"];
+        assert_eq!(target(&names, "0.0.1").as_deref(), Some("0.0.1-dev.51"));
+        assert_eq!(target(&names, "0.0.1-dev.51"), None);
+    }
+
+    #[test]
+    fn a_version_that_cannot_be_ranked_is_never_used() {
+        assert_eq!(target(&["beonux-v3_0.0.1.efi"], "unknown"), None);
+        assert_eq!(target(&["beonux-v3_0.0.4294967296.efi"], "1.0.0"), None);
+    }
 }

@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+use beonux_core::version_rank;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -79,6 +80,23 @@ pub fn compare_versions(a: &str, b: &str) -> Result<Ordering, String> {
     })
 }
 
+/// The rank `beonux-core` gives a version such as `0.0.2` or `0.0.2-dev.7`.
+///
+/// `None` if the text is not three numbers with an optional build, or if a
+/// number does not fit. The build number `u32::MAX` stands for a finished
+/// release, so a development build may not use it.
+pub fn version_rank_of(version: &str) -> Option<u128> {
+    let (base, build) = match version.split_once("-dev.") {
+        Some((base, build)) => (base, build.parse().ok().filter(|n| *n != u32::MAX)?),
+        None => (version, u32::MAX),
+    };
+    let parts: Option<Vec<u32>> = base.split('.').map(|part| part.parse().ok()).collect();
+    match parts?[..] {
+        [major, minor, patch] => Some(version_rank(major, minor, patch, build)),
+        _ => None,
+    }
+}
+
 /// Parse `/usr/lib/os-release` key-value content safely.
 pub fn parse_os_release(input: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
@@ -129,4 +147,27 @@ pub fn json_escape(s: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranks_agree_with_the_order_of_versions() {
+        let ordered = ["0.0.1-dev.1", "0.0.1-dev.51", "0.0.1", "0.0.2-dev.1", "0.0.999", "0.1.0", "1.0.0"];
+        for a in ordered {
+            for b in ordered {
+                let ranks = version_rank_of(a).cmp(&version_rank_of(b));
+                assert_eq!(compare_versions(a, b), Ok(ranks), "{a} and {b}");
+            }
+        }
+    }
+
+    #[test]
+    fn unusable_versions_have_no_rank() {
+        for bad in ["", "1", "0.1", "0.0.0.1", "a.b.c", "0.0.4294967296", "0.0.1-dev.x", "0.0.1-dev.4294967295"] {
+            assert_eq!(version_rank_of(bad), None, "{bad}");
+        }
+    }
 }
