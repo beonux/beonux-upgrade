@@ -96,153 +96,125 @@ impl Command {
         let rest = &all[2..];
 
         match cmd.as_str() {
-            "status" => {
-                let mut json = false;
-                for a in rest {
-                    match a.as_str() {
-                        "--json" => json = true,
-                        other => return Err(format!("unknown flag for status: {other}")),
-                    }
-                }
-                Ok(Self::Status { json })
-            },
-            "check" | "check-update" => {
-                let mut channel = ReleaseChannel::Stable;
-                let mut json = false;
-                let mut dry_run = false;
-                let mut i = 0;
-                while i < rest.len() {
-                    match rest[i].as_str() {
-                        "--json" => json = true,
-                        "--dry-run" => dry_run = true,
-                        "--channel" => {
-                            i += 1;
-                            let val = rest.get(i).ok_or("--channel requires a value")?;
-                            channel = ReleaseChannel::parse(val)
-                                .ok_or_else(|| format!("unknown channel: {val}"))?;
-                        },
-                        other => return Err(format!("unknown flag for check: {other}")),
-                    }
-                    i += 1;
-                }
-                Ok(Self::Check {
-                    channel,
-                    json,
-                    dry_run,
-                })
-            },
-            "apply" | "update" => {
-                let mut version = None;
-                let mut dry_run = false;
-                let mut reboot = false;
-                let mut i = 0;
-                while i < rest.len() {
-                    match rest[i].as_str() {
-                        "--dry-run" => dry_run = true,
-                        "--reboot" => reboot = true,
-                        "--version" => {
-                            i += 1;
-                            let val = rest.get(i).ok_or("--version requires a value")?;
-                            version = Some(val.clone());
-                        },
-                        other => return Err(format!("unknown flag for apply: {other}")),
-                    }
-                    i += 1;
-                }
-                Ok(Self::Apply {
-                    version,
-                    dry_run,
-                    reboot,
-                })
-            },
-            "rollback" => {
-                let mut dry_run = false;
-                let mut reboot = false;
-                for a in rest {
-                    match a.as_str() {
-                        "--dry-run" => dry_run = true,
-                        "--reboot" => reboot = true,
-                        other => return Err(format!("unknown flag for rollback: {other}")),
-                    }
-                }
-                Ok(Self::Rollback { dry_run, reboot })
-            },
-            "recovery" => {
-                let Some(sub) = rest.first() else {
-                    return Ok(Self::Recovery(RecoveryAction::Status { json: false }));
-                };
-                match sub.as_str() {
-                    "status" | "check" => {
-                        let json = rest[1..].iter().any(|a| a == "--json");
-                        Ok(Self::Recovery(RecoveryAction::Status { json }))
-                    },
-                    "upgrade" => {
-                        let mut source: Option<PathBuf> = None;
-                        let mut version: Option<String> = None;
-                        let mut sha256: Option<String> = None;
-                        let mut dry_run = false;
-                        let mut i = 1;
-                        while i < rest.len() {
-                            match rest[i].as_str() {
-                                "--source" => {
-                                    i += 1;
-                                    let val = rest.get(i).ok_or("--source requires a path")?;
-                                    source = Some(PathBuf::from(val));
-                                },
-                                "--version" => {
-                                    i += 1;
-                                    let val = rest.get(i).ok_or("--version requires a version")?;
-                                    version = Some(val.clone());
-                                },
-                                "--sha256" => {
-                                    i += 1;
-                                    let val = rest.get(i).ok_or("--sha256 requires a digest")?;
-                                    sha256 = Some(val.clone());
-                                },
-                                "--dry-run" => dry_run = true,
-                                other => {
-                                    return Err(format!(
-                                        "unknown flag for recovery upgrade: {other}"
-                                    ))
-                                },
-                            }
-                            i += 1;
-                        }
-                        let source = source.ok_or("recovery upgrade requires --source <path>")?;
-                        let version = version.ok_or("recovery upgrade requires --version <ver>")?;
-                        Ok(Self::Recovery(RecoveryAction::Upgrade {
-                            source,
-                            version,
-                            sha256,
-                            dry_run,
-                        }))
-                    },
-                    other => Err(format!("unknown recovery subcommand: {other}")),
-                }
-            },
-            "verify" => {
-                let mut json = false;
-                for a in rest {
-                    match a.as_str() {
-                        "--json" => json = true,
-                        other => return Err(format!("unknown flag for verify: {other}")),
-                    }
-                }
-                Ok(Self::Verify { json })
-            },
+            "status" => parse_flag("status", "--json", rest).map(|json| Self::Status { json }),
+            "check" | "check-update" => parse_check(rest),
+            "apply" | "update" => parse_apply(rest),
+            "rollback" => parse_rollback(rest),
+            "recovery" => parse_recovery(rest).map(Self::Recovery),
+            "verify" => parse_flag("verify", "--json", rest).map(|json| Self::Verify { json }),
             "clean" | "vacuum" => {
-                let mut dry_run = false;
-                for a in rest {
-                    match a.as_str() {
-                        "--dry-run" => dry_run = true,
-                        other => return Err(format!("unknown flag for clean: {other}")),
-                    }
-                }
-                Ok(Self::Clean { dry_run })
-            },
+                parse_flag("clean", "--dry-run", rest).map(|dry_run| Self::Clean { dry_run })
+            }
             "-V" | "--version" | "version" => Ok(Self::Version),
             "-h" | "--help" | "help" => Ok(Self::Help),
             other => Err(format!("unknown command: {other}")),
         }
     }
+}
+
+/// Read the arguments of a command that takes one optional flag.
+fn parse_flag(cmd: &str, flag: &str, rest: &[String]) -> Result<bool, String> {
+    match rest.iter().find(|a| *a != flag) {
+        Some(other) => Err(format!("unknown flag for {cmd}: {other}")),
+        None => Ok(!rest.is_empty()),
+    }
+}
+
+/// Take the value that follows a flag.
+fn value(args: &mut std::slice::Iter<'_, String>, missing: &str) -> Result<String, String> {
+    args.next().cloned().ok_or_else(|| missing.to_string())
+}
+
+fn parse_check(rest: &[String]) -> Result<Command, String> {
+    let mut channel = ReleaseChannel::Stable;
+    let mut json = false;
+    let mut dry_run = false;
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--json" => json = true,
+            "--dry-run" => dry_run = true,
+            "--channel" => {
+                let val = value(&mut args, "--channel requires a value")?;
+                channel = ReleaseChannel::parse(&val)
+                    .ok_or_else(|| format!("unknown channel: {val}"))?;
+            }
+            other => return Err(format!("unknown flag for check: {other}")),
+        }
+    }
+    Ok(Command::Check {
+        channel,
+        json,
+        dry_run,
+    })
+}
+
+fn parse_apply(rest: &[String]) -> Result<Command, String> {
+    let mut version = None;
+    let mut dry_run = false;
+    let mut reboot = false;
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--dry-run" => dry_run = true,
+            "--reboot" => reboot = true,
+            "--version" => version = Some(value(&mut args, "--version requires a value")?),
+            other => return Err(format!("unknown flag for apply: {other}")),
+        }
+    }
+    Ok(Command::Apply {
+        version,
+        dry_run,
+        reboot,
+    })
+}
+
+fn parse_rollback(rest: &[String]) -> Result<Command, String> {
+    let mut dry_run = false;
+    let mut reboot = false;
+    for arg in rest {
+        match arg.as_str() {
+            "--dry-run" => dry_run = true,
+            "--reboot" => reboot = true,
+            other => return Err(format!("unknown flag for rollback: {other}")),
+        }
+    }
+    Ok(Command::Rollback { dry_run, reboot })
+}
+
+fn parse_recovery(rest: &[String]) -> Result<RecoveryAction, String> {
+    let Some(sub) = rest.first() else {
+        return Ok(RecoveryAction::Status { json: false });
+    };
+    match sub.as_str() {
+        "status" | "check" => {
+            let json = rest[1..].iter().any(|a| a == "--json");
+            Ok(RecoveryAction::Status { json })
+        }
+        "upgrade" => parse_recovery_upgrade(&rest[1..]),
+        other => Err(format!("unknown recovery subcommand: {other}")),
+    }
+}
+
+fn parse_recovery_upgrade(rest: &[String]) -> Result<RecoveryAction, String> {
+    let mut source = None;
+    let mut version = None;
+    let mut sha256 = None;
+    let mut dry_run = false;
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--source" => source = Some(value(&mut args, "--source requires a path")?),
+            "--version" => version = Some(value(&mut args, "--version requires a version")?),
+            "--sha256" => sha256 = Some(value(&mut args, "--sha256 requires a digest")?),
+            "--dry-run" => dry_run = true,
+            other => return Err(format!("unknown flag for recovery upgrade: {other}")),
+        }
+    }
+    Ok(RecoveryAction::Upgrade {
+        source: PathBuf::from(source.ok_or("recovery upgrade requires --source <path>")?),
+        version: version.ok_or("recovery upgrade requires --version <ver>")?,
+        sha256,
+        dry_run,
+    })
 }

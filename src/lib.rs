@@ -6,6 +6,8 @@
 
 /// CLI argument parsing for `beonux-upgrade`.
 pub mod cli;
+/// What each `beonux-upgrade` command does.
+pub mod commands;
 /// Boot and pre-upgrade health verification probes.
 pub mod health;
 /// Embedded 6-locale internationalization catalogs.
@@ -23,151 +25,9 @@ pub mod sysupdate;
 /// Dotted numeric version ordering, `os-release` parsing, and JSON escaping.
 pub mod version;
 
-use crate::cli::{Command, RecoveryAction};
-use crate::health::run_health_checks_with;
-use crate::recovery::inspect_recovery;
-use crate::recovery::upgrade_recovery_from_file;
+use crate::cli::Command;
 use crate::runtime::SystemOps;
-use crate::slots::{discover_slots, select_rollback_slot, BootAssessment};
-use crate::sysupdate::{run_sysupdate_with, set_boot_default_with, trigger_reboot_with};
-use crate::version::{json_escape, parse_os_release};
 use std::io::Write;
-use std::path::Path;
-
-fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
-    let raw = ops
-        .read_file(Path::new("/usr/lib/os-release"))
-        .unwrap_or_default();
-    let meta = parse_os_release(&raw);
-    let pretty = meta
-        .get("PRETTY_NAME")
-        .cloned()
-        .unwrap_or_else(|| "beonux".to_string());
-    let image_id = meta
-        .get("IMAGE_ID")
-        .cloned()
-        .unwrap_or_else(|| "beonux-znver4".to_string());
-    let version = meta
-        .get("IMAGE_VERSION")
-        .cloned()
-        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
-    (pretty, image_id, version)
-}
-
-fn assessment_str(a: &BootAssessment) -> String {
-    match a {
-        BootAssessment::Good => "good".to_string(),
-        BootAssessment::Pending {
-            tries_left,
-            tries_done,
-        } => format!("pending({tries_left} left, {tries_done} done)"),
-        BootAssessment::Failed { tries_done } => format!("failed({tries_done} tries)"),
-    }
-}
-
-fn print_help<W: Write>(w: &mut W) {
-    let _ = writeln!(
-        w,
-        "beonux-upgrade {} - Atomic A/B OS & Recovery Partition Upgrade Utility\n\n\
-Usage:\n  \
-  beonux-upgrade status [--json]\n  \
-  beonux-upgrade check [--channel stable|testing] [--json] [--dry-run]\n  \
-  beonux-upgrade apply [--version <ver>] [--dry-run] [--reboot]\n  \
-  beonux-upgrade rollback [--dry-run] [--reboot]\n  \
-  beonux-upgrade recovery status [--json]\n  \
-  beonux-upgrade recovery upgrade --source <file> --version <ver> [--sha256 <hex>] [--dry-run]\n  \
-  beonux-upgrade verify [--json]\n  \
-  beonux-upgrade clean [--dry-run]",
-        env!("CARGO_PKG_VERSION")
-    );
-}
-
-fn run_status<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W) -> u8 {
-    let (pretty, image_id, version) = read_os_meta(ops);
-    let efi_dir = ops.efi_linux_dir();
-    let slots = discover_slots(&efi_dir);
-    let rec = inspect_recovery(&ops.recovery_paths());
-
-    if json {
-        let mut slots_json = String::from("[");
-        for (i, s) in slots.iter().enumerate() {
-            if i > 0 {
-                slots_json.push(',');
-            }
-            slots_json.push_str(&format!(
-                "{{\"filename\":\"{}\",\"image_id\":\"{}\",\"version\":\"{}\",\"state\":\"{}\"}}",
-                json_escape(&s.filename),
-                json_escape(&s.image_id),
-                json_escape(&s.version),
-                json_escape(&assessment_str(&s.assessment)),
-            ));
-        }
-        slots_json.push(']');
-        let rec_ver = rec
-            .version
-            .as_deref()
-            .map(|v| format!("\"{}\"", json_escape(v)))
-            .unwrap_or_else(|| "null".to_string());
-        let _ = writeln!(
-            stdout,
-            "{{\"pretty_name\":\"{}\",\"image_id\":\"{}\",\"image_version\":\"{}\",\"slots\":{},\"recovery\":{{\"present\":{},\"version\":{},\"checksum_valid\":{}}}}}",
-            json_escape(&pretty),
-            json_escape(&image_id),
-            json_escape(&version),
-            slots_json,
-            rec.present,
-            rec_ver,
-            rec.checksum_valid
-        );
-    } else {
-        let _ = writeln!(stdout, "=== beonux A/B Upgrade Status ===");
-        let _ = writeln!(stdout, "OS:               {pretty}");
-        let _ = writeln!(stdout, "Image ID:         {image_id}");
-        let _ = writeln!(stdout, "Running Version:  {version}");
-        let _ = writeln!(stdout, "Boot Slots:       {}", slots.len());
-        for s in &slots {
-            let _ = writeln!(
-                stdout,
-                "  - {} ({}, {})",
-                s.filename,
-                s.version,
-                assessment_str(&s.assessment)
-            );
-        }
-        let _ = writeln!(
-            stdout,
-            "Recovery UKI:     {} (version={}, checksum_valid={})",
-            if rec.present { "present" } else { "missing" },
-            rec.version.as_deref().unwrap_or("none"),
-            rec.checksum_valid
-        );
-    }
-    0
-}
-
-fn run_verify<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W) -> u8 {
-    let report = run_health_checks_with(ops);
-    if json {
-        let _ = writeln!(stdout, "{}", report.to_json());
-    } else {
-        let _ = writeln!(stdout, "=== beonux Health Verification ===");
-        for c in &report.checks {
-            let tag = if c.passed {
-                "PASS"
-            } else if c.required {
-                "FAIL"
-            } else {
-                "WARN"
-            };
-            let _ = writeln!(stdout, "[{tag}] {:<22} {}", c.name, c.detail);
-        }
-    }
-    if report.all_required_passed() {
-        0
-    } else {
-        1
-    }
-}
 
 /// Execute the `beonux-upgrade` CLI against `ops` and output streams, returning a POSIX exit code.
 pub fn execute_cli_with<I, A, W, E>(
@@ -198,162 +58,26 @@ fn execute_cli_owned<W: Write, E: Write>(
             0
         }
         Ok(Command::Help) => {
-            print_help(stdout);
+            commands::print_help(stdout);
             0
         }
-        Ok(Command::Status { json }) => run_status(ops, json, stdout),
-        Ok(Command::Verify { json }) => run_verify(ops, json, stdout),
+        Ok(Command::Status { json }) => commands::run_status(ops, json, stdout),
+        Ok(Command::Verify { json }) => commands::run_verify(ops, json, stdout),
         Ok(Command::Check {
             channel,
             json,
             dry_run,
-        }) => {
-            let mut cmd_args = vec!["check-new"];
-            if json {
-                cmd_args.push("--json=short");
-            }
-            match run_sysupdate_with(ops, &cmd_args, dry_run) {
-                Ok(out) => {
-                    if !out.is_empty() {
-                        let _ = writeln!(stdout, "{out}");
-                    } else {
-                        let _ = writeln!(
-                            stdout,
-                            "Channel '{}' checked: system is up to date.",
-                            channel.as_str()
-                        );
-                    }
-                    0
-                }
-                Err(err) => {
-                    let _ = writeln!(stderr, "beonux-upgrade check: {err}");
-                    1
-                }
-            }
-        }
+        }) => commands::run_check(ops, channel, json, dry_run, stdout, stderr),
         Ok(Command::Apply {
             version,
             dry_run,
             reboot,
-        }) => {
-            let mut cmd_args: Vec<&str> = vec!["update"];
-            if let Some(ref v) = version {
-                cmd_args.push(v.as_str());
-            }
-            match run_sysupdate_with(ops, &cmd_args, dry_run) {
-                Ok(out) => {
-                    if !out.is_empty() {
-                        let _ = writeln!(stdout, "{out}");
-                    }
-                    if reboot {
-                        if let Err(e) = trigger_reboot_with(ops, dry_run) {
-                            let _ = writeln!(stderr, "beonux-upgrade reboot: {e}");
-                            return 1;
-                        }
-                    }
-                    0
-                }
-                Err(err) => {
-                    let _ = writeln!(stderr, "beonux-upgrade apply: {err}");
-                    1
-                }
-            }
-        }
+        }) => commands::run_apply(ops, version.as_deref(), dry_run, reboot, stdout, stderr),
         Ok(Command::Rollback { dry_run, reboot }) => {
-            let (_pretty, image_id, current_ver) = read_os_meta(ops);
-            let slots = discover_slots(&ops.efi_linux_dir());
-            let Some(target) = select_rollback_slot(&slots, &image_id, &current_ver) else {
-                let _ = writeln!(
-                    stderr,
-                    "beonux-upgrade rollback: no older, verified copy of {image_id} to go back to (running {current_ver})"
-                );
-                return 1;
-            };
-            match set_boot_default_with(ops, &target.filename, dry_run) {
-                Ok(msg) => {
-                    let _ = writeln!(stdout, "Rollback target: {} ({})", target.filename, target.version);
-                    let _ = writeln!(stdout, "{msg}");
-                    if reboot {
-                        if let Err(e) = trigger_reboot_with(ops, dry_run) {
-                            let _ = writeln!(stderr, "beonux-upgrade reboot: {e}");
-                            return 1;
-                        }
-                    }
-                    0
-                }
-                Err(err) => {
-                    let _ = writeln!(stderr, "beonux-upgrade rollback: {err}");
-                    1
-                }
-            }
+            commands::run_rollback(ops, dry_run, reboot, stdout, stderr)
         }
-        Ok(Command::Recovery(RecoveryAction::Status { json })) => {
-            let rec = inspect_recovery(&ops.recovery_paths());
-            if json {
-                let _ = writeln!(
-                    stdout,
-                    "{{\"present\":{},\"version\":{},\"checksum_valid\":{}}}",
-                    rec.present,
-                    rec.version
-                        .as_deref()
-                        .map(|v| format!("\"{}\"", json_escape(v)))
-                        .unwrap_or_else(|| "null".to_string()),
-                    rec.checksum_valid
-                );
-            } else {
-                let _ = writeln!(stdout, "Recovery present: {}", rec.present);
-                let _ = writeln!(
-                    stdout,
-                    "Recovery version: {}",
-                    rec.version.as_deref().unwrap_or("none")
-                );
-                let _ = writeln!(stdout, "SHA-256 valid:    {}", rec.checksum_valid);
-            }
-            0
-        }
-        Ok(Command::Recovery(RecoveryAction::Upgrade {
-            source,
-            version,
-            sha256,
-            dry_run,
-        })) => match upgrade_recovery_from_file(
-            &source,
-            &version,
-            sha256.as_deref(),
-            &ops.recovery_paths(),
-            dry_run,
-        ) {
-            Ok(digest) => {
-                if dry_run {
-                    let _ = writeln!(
-                        stdout,
-                        "[dry-run] Verified recovery source ({version}), SHA-256: {digest}"
-                    );
-                } else {
-                    let _ = writeln!(
-                        stdout,
-                        "Recovery partition upgraded to {version} (SHA-256: {digest})"
-                    );
-                }
-                0
-            }
-            Err(err) => {
-                let _ = writeln!(stderr, "beonux-upgrade recovery upgrade: {err}");
-                1
-            }
-        },
-        Ok(Command::Clean { dry_run }) => match run_sysupdate_with(ops, &["vacuum"], dry_run) {
-            Ok(out) => {
-                if !out.is_empty() {
-                    let _ = writeln!(stdout, "{out}");
-                }
-                0
-            }
-            Err(err) => {
-                let _ = writeln!(stderr, "beonux-upgrade clean: {err}");
-                1
-            }
-        },
+        Ok(Command::Recovery(action)) => commands::run_recovery(ops, &action, stdout, stderr),
+        Ok(Command::Clean { dry_run }) => commands::run_clean(ops, dry_run, stdout, stderr),
         Err(err) => {
             let _ = writeln!(stderr, "beonux-upgrade: {err}");
             1
@@ -364,20 +88,27 @@ fn execute_cli_owned<W: Write, E: Write>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::health::{count_non_loopback_sockets, run_live_health_checks};
+    use crate::cli::RecoveryAction;
+    use crate::health::{count_non_loopback_sockets, run_health_checks_with, run_live_health_checks};
     use crate::i18n::{extract_placeholders, format_message, translate, Locale, MessageKey};
     use crate::manifest::{
         parse_sha256sums, resolve_latest_bundle, sha256_bytes, verify_file_checksum, Sha256,
     };
-    use crate::recovery::{render_recovery_loader_entry, verify_staged_recovery_file, RecoveryPaths};
+    use crate::recovery::{
+        inspect_recovery, render_recovery_loader_entry, upgrade_recovery_from_file,
+        verify_staged_recovery_file, RecoveryPaths,
+    };
     use crate::runtime::{CmdResult, HostOps};
-    use crate::slots::parse_uki_slot;
-    use crate::sysupdate::{find_sysupdate_bin, run_sysupdate, set_boot_default, trigger_reboot};
-    use crate::version::{compare_versions, ReleaseChannel};
+    use crate::slots::{discover_slots, parse_uki_slot, select_rollback_slot, BootAssessment};
+    use crate::sysupdate::{
+        find_sysupdate_bin, run_sysupdate, set_boot_default, set_boot_default_with, trigger_reboot,
+        trigger_reboot_with,
+    };
+    use crate::version::{compare_versions, json_escape, parse_os_release, ReleaseChannel};
     use std::cmp::Ordering;
     use std::collections::HashMap;
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_dir(tag: &str) -> PathBuf {
