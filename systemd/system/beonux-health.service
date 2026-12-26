@@ -7,8 +7,9 @@ Wants=greetd.service
 [Service]
 Type=oneshot
 TimeoutStartSec=120
-ExecStart=/usr/bin/systemctl is-active --quiet greetd.service
-ExecStart=/usr/libexec/beonux-check-failed-units
+# Watches for up to a minute: no failed service, and a login screen that has
+# run for ten seconds without a restart.
+ExecStart=/usr/bin/beonux-upgrade health
 RemainAfterExit=yes
 
 [Install]

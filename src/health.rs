@@ -58,11 +58,22 @@ impl HealthReport {
     }
 }
 
-fn cmd_stdout(ops: &dyn SystemOps, bin: &str, args: &[&str]) -> Option<String> {
+pub(crate) fn cmd_stdout(ops: &dyn SystemOps, bin: &str, args: &[&str]) -> Option<String> {
     ops.exec(bin, args)
         .ok()
         .filter(|r| r.success)
         .map(|r| r.stdout)
+}
+
+/// List the failed services, or `None` when systemd cannot be asked.
+pub(crate) fn failed_units(ops: &dyn SystemOps) -> Option<Vec<String>> {
+    let list = cmd_stdout(ops, "systemctl", &["--failed", "--no-legend", "--plain"])?;
+    Some(
+        list.lines()
+            .filter_map(|line| line.split_whitespace().next())
+            .map(str::to_string)
+            .collect(),
+    )
 }
 
 fn cmd_ok(ops: &dyn SystemOps, bin: &str, args: &[&str]) -> bool {
@@ -86,8 +97,7 @@ pub fn run_health_checks_with(ops: &dyn SystemOps) -> HealthReport {
         required: false,
     });
 
-    let failed_count = cmd_stdout(ops, "systemctl", &["--failed", "--no-legend", "--plain"])
-        .map(|s| s.lines().filter(|l| !l.trim().is_empty()).count());
+    let failed_count = failed_units(ops).map(|units| units.len());
     checks.push(HealthCheck {
         name: "systemd-failed-units",
         passed: failed_count == Some(0),

@@ -8,6 +8,7 @@ use crate::recovery::{inspect_recovery, upgrade_recovery_from_file};
 use crate::runtime::SystemOps;
 use crate::slots::{discover_slots, select_rollback_slot, BootAssessment};
 use crate::sysupdate::{run_sysupdate_with, set_boot_default_with, trigger_reboot_with};
+use crate::trial::watch;
 use crate::version::{json_escape, parse_os_release, ReleaseChannel};
 use std::io::Write;
 use std::path::Path;
@@ -55,6 +56,7 @@ Usage:\n  \
   beonux-upgrade recovery status [--json]\n  \
   beonux-upgrade recovery upgrade --source <file> --version <ver> [--sha256 <hex>] [--dry-run]\n  \
   beonux-upgrade verify [--json]\n  \
+  beonux-upgrade health\n  \
   beonux-upgrade clean [--dry-run]",
         env!("CARGO_PKG_VERSION")
     );
@@ -144,6 +146,20 @@ pub(crate) fn run_verify<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut
         0
     } else {
         1
+    }
+}
+
+pub(crate) fn run_health<W: Write, E: Write>(
+    ops: &dyn SystemOps,
+    stdout: &mut W,
+    stderr: &mut E,
+) -> u8 {
+    match watch(ops) {
+        Ok(()) => {
+            let _ = writeln!(stdout, "This system passed its trial and can be kept.");
+            0
+        }
+        Err(reason) => fail(stderr, "health", &reason),
     }
 }
 

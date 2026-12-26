@@ -22,6 +22,8 @@ pub mod runtime;
 pub mod slots;
 /// `systemd-sysupdate`, `bootctl`, and reboot orchestration.
 pub mod sysupdate;
+/// The trial a new system must pass before it is kept.
+pub mod trial;
 /// Dotted numeric version ordering, `os-release` parsing, and JSON escaping.
 pub mod version;
 
@@ -63,6 +65,7 @@ fn execute_cli_owned<W: Write, E: Write>(
         }
         Ok(Command::Status { json }) => commands::run_status(ops, json, stdout),
         Ok(Command::Verify { json }) => commands::run_verify(ops, json, stdout),
+        Ok(Command::Health) => commands::run_health(ops, stdout, stderr),
         Ok(Command::Check {
             channel,
             json,
@@ -105,6 +108,7 @@ mod tests {
         trigger_reboot_with,
     };
     use crate::version::{compare_versions, json_escape, parse_os_release, ReleaseChannel};
+    use std::cell::Cell;
     use std::cmp::Ordering;
     use std::collections::HashMap;
     use std::fs;
@@ -121,7 +125,14 @@ mod tests {
         dir
     }
 
-    struct MockOps {
+    /// What a mocked command prints at a given second, or `None` if it fails.
+    pub(crate) type Timeline = Box<dyn Fn(u32, &[&str]) -> Option<String>>;
+
+    pub(crate) struct MockOps {
+        /// Seconds waited so far.
+        pub(crate) now: Cell<u32>,
+        /// Answers every command when set, in place of `cmds`.
+        pub(crate) timeline: Option<Timeline>,
         files: HashMap<PathBuf, String>,
         paths: Vec<PathBuf>,
         cmds: HashMap<(String, Vec<String>), Result<CmdResult, String>>,
@@ -130,8 +141,10 @@ mod tests {
     }
 
     impl MockOps {
-        fn new(root: &Path) -> Self {
+        pub(crate) fn new(root: &Path) -> Self {
             Self {
+                now: Cell::new(0),
+                timeline: None,
                 files: HashMap::new(),
                 paths: Vec::new(),
                 cmds: HashMap::new(),
@@ -161,6 +174,14 @@ mod tests {
         }
 
         fn exec(&self, bin: &str, args: &[&str]) -> Result<CmdResult, String> {
+            if let Some(timeline) = &self.timeline {
+                let answer = timeline(self.now.get(), args);
+                return Ok(CmdResult {
+                    success: answer.is_some(),
+                    stdout: answer.unwrap_or_default(),
+                    stderr: String::new(),
+                });
+            }
             let key = (
                 bin.to_string(),
                 args.iter().map(|s| (*s).to_string()).collect(),
@@ -169,6 +190,10 @@ mod tests {
                 .get(&key)
                 .cloned()
                 .unwrap_or_else(|| Err(format!("unmocked command: {bin}")))
+        }
+
+        fn wait_one_second(&self) {
+            self.now.set(self.now.get() + 1);
         }
 
         fn efi_linux_dir(&self) -> PathBuf {
@@ -643,6 +668,9 @@ mod tests {
         assert!(!host.path_exists(Path::new("/nonexistent-beonux-path")));
         assert!(host.exec("uname", &["-s"]).unwrap().success);
         assert!(host.exec("nonexistent-beonux-bin", &[]).is_err());
+        let started = std::time::Instant::now();
+        host.wait_one_second();
+        assert!(started.elapsed().as_secs() >= 1);
         let _ = host.efi_linux_dir();
         let _ = host.recovery_paths();
         let _ = find_sysupdate_bin();

@@ -67,6 +67,8 @@ pub enum Command {
         /// Emit structured JSON output.
         json: bool,
     },
+    /// Decide whether the system that just started may be kept.
+    Health,
     /// Variant of `beonux-upgrade` enum.
     Clean {
         /// Preview cleanup without deleting artifacts.
@@ -102,6 +104,10 @@ impl Command {
             "rollback" => parse_rollback(rest),
             "recovery" => parse_recovery(rest).map(Self::Recovery),
             "verify" => parse_flag("verify", "--json", rest).map(|json| Self::Verify { json }),
+            "health" => match rest.first() {
+                Some(other) => Err(format!("unknown flag for health: {other}")),
+                None => Ok(Self::Health),
+            },
             "clean" | "vacuum" => {
                 parse_flag("clean", "--dry-run", rest).map(|dry_run| Self::Clean { dry_run })
             }

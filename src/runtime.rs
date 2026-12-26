@@ -26,6 +26,8 @@ pub trait SystemOps {
     fn path_exists(&self, path: &Path) -> bool;
     /// Execute a command and capture its exit status, stdout, and stderr.
     fn exec(&self, bin: &str, args: &[&str]) -> Result<CmdResult, String>;
+    /// Wait for at least one second.
+    fn wait_one_second(&self);
     /// Directory containing `systemd-boot` Unified Kernel Images.
     fn efi_linux_dir(&self) -> PathBuf;
     /// Paths describing the local recovery partition.
@@ -55,6 +57,10 @@ impl SystemOps for HostOps {
             stdout: String::from_utf8_lossy(&output.stdout).trim().to_string(),
             stderr: String::from_utf8_lossy(&output.stderr).trim().to_string(),
         })
+    }
+
+    fn wait_one_second(&self) {
+        std::thread::sleep(std::time::Duration::from_secs(1));
     }
 
     fn efi_linux_dir(&self) -> PathBuf {
