@@ -71,7 +71,8 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             "20-root-verity.transfer": ("MatchPartitionType=usr-verity", "%M_@v.usr-verity.@u.raw.zst"),
             "25-root-verity-sig.transfer": ("MatchPartitionType=usr-verity-sig", "%M_@v.usr-verity-sig.@u.raw.zst"),
             "30-root.transfer": ("MatchPartitionType=usr", "%M_@v.usr.@u.raw.zst"),
-            "90-uki.transfer": ("PathRelativeTo=boot", "Path=/EFI/Linux"),
+            # A read-only boot file cannot be renamed, which is how attempts are counted.
+            "90-uki.transfer": ("PathRelativeTo=boot", "Path=/EFI/Linux", "Mode=0644"),
         }
         self.assertFalse((sysupdate_dir / "10-uki.transfer").exists())
         for fname, needles in expected.items():
