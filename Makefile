@@ -4,6 +4,7 @@ DESTDIR ?=
 .PHONY: check docs test coverage bench build install clean
 
 check:
+	@python3 scripts/check-diagrams.py
 	@bash -n bin/beonux-update
 	@python3 scripts/check-readme.py
 	@cargo clippy --all-targets -- -D warnings

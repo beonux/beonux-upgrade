@@ -6,11 +6,33 @@ This document defines the STRIDE threat model for `beonux/beonux-upgrade`.
 Primary security risks in scope: Corrupted UKI write, downgrade attack, partial recovery flash, and unverified `SHA256SUMS` manifest injection.
 
 ```mermaid
-flowchart LR
-    EXT["Untrusted Inputs / External Artifacts"] -->|"Strict Parser + Fuzzing"| CORE["beonux-upgrade Core Logic"]
-    CORE -->|"Lean 4 Verified Invariants"| OUT["Verified Artifacts & Telemetry"]
-    CI["GitHub Actions (40-char SHA Pinned)"] -->|"CodeQL + Scorecard + SBOM"| OUT
+%%{init: {"flowchart": {"nodeSpacing": 48, "rankSpacing": 76}}}%%
+flowchart TB
+    EXT["<b>Input not trusted</b><br/>Files and downloads"]:::ingress
+    READ["<b>Strict reading</b><br/>Refuses the unknown"]:::security
+    CORE["<b>beonux-upgrade</b><br/>Rules proven in Lean 4"]:::control
+    CI["<b>CI</b><br/>Actions pinned to a commit"]:::control
+    OUT["<b>Result</b><br/>Checked files and a report"]:::storage
+    EXT --> READ
+    READ --> CORE
+    CORE --> OUT
+    CI -.-> OUT
+    classDef ingress fill:#E8F0FE,stroke:#1D4ED8,stroke-width:2px,color:#0F172A
+    classDef control fill:#FEF3E2,stroke:#9A4A00,stroke-width:2px,color:#0F172A
+    classDef security fill:#E7F6EC,stroke:#166534,stroke-width:2px,color:#0F172A
+    classDef storage fill:#EEF2F6,stroke:#334155,stroke-width:2px,color:#0F172A
 ```
+
+Figure 1. Where trust begins - input is read strictly before beonux-upgrade uses
+it, and CI checks the result.
+
+**Legend:** blue is what is not trusted, green is a check, amber is what does
+the work, grey is what is kept. A solid line is the way of the data, a dotted
+line is a check from outside.
+
+**Terms & units:** CI: continuous integration, the checks GitHub runs. Lean 4: a
+language in which a proof is checked by a program. Pinned: fixed to one exact
+version by its commit.
 
 ## STRIDE Analysis and Control Traceability
 
