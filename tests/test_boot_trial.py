@@ -49,4 +49,4 @@ class BootTrialTest(unittest.TestCase):
             (root / "loader/loader.conf").write_text("default " + booted + "\n")
             keep = subprocess.run(["bash", wrapper, "--keep"], env=env, capture_output=True, text=True)
             self.assertNotEqual(keep.returncode, 0)
-            self.assertIn("Could not confirm default", keep.stderr)
+            self.assertIn("this one is not kept (beonux-v3_0.0.1.efi)", keep.stderr)

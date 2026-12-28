@@ -60,6 +60,14 @@ show_about() {
     echo "Note: verify third-party application data compatibility separately before rolling back."
 }
 
+# What a person wants to know first; --about has the details.
+show_version() {
+    local file="${BEONUX_OS_RELEASE:-/etc/os-release}" words=""
+    if [ -r "$file" ]; then words="$(sed -n 's/^VERSION="\{0,1\}\([^"]*\)"\{0,1\}$/ \1/p' "$file")"; fi
+    echo "This computer runs Beonux${words}."
+    echo "Your files stay as they are when you update or go back."
+}
+
 trial_entry() {
     # bootctl supplies the entry ID used by firmware. The path retains boot counters.
     run_priv "$BOOTCTL_BIN" list --json=short | python3 -c '
@@ -136,8 +144,8 @@ case "$MODE" in
         exit 0
         ;;
     try-once)
-        echo "=== Try this update once (single-boot trial) ==="
-        show_about
+        echo "=== Try this update once ==="
+        show_version
         if [ "$DRY_RUN" -eq 1 ]; then
             echo "[dry-run] ${UPGRADE_BIN} check && ${UPGRADE_BIN} apply --dry-run && ${BOOTCTL_BIN} set-oneshot <candidate-uki>"
             exit 0
@@ -152,23 +160,24 @@ case "$MODE" in
         fi
         VERSION="$(run_priv "$UPGRADE_BIN" check)"
         if [[ ! "$VERSION" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
-            echo "[ERROR] No usable candidate version was reported." >&2
+            echo "[ERROR] No update was found. Nothing was changed." >&2
             exit 1
         fi
         BOOTED_ENTRY="$(detect_booted_entry)"
         if [[ ! "$BOOTED_ENTRY" =~ ^(beonux(-[[:alnum:]-]+)?)_[[:alnum:]._-]+\.efi$ ]] ||
            ! run_priv test -f "${EFI_DIR}/EFI/Linux/${BOOTED_ENTRY}"; then
-            echo "[ERROR] A blessed Beonux boot entry is required before starting a trial." >&2
+            echo "[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed." >&2
             exit 1
         fi
         IMAGE_ID="${BASH_REMATCH[1]}"
         # Explicitly retain the current default before a newer version appears.
         run_priv "$BOOTCTL_BIN" set-default "$BOOTED_ENTRY"
-        confirm_default_entry "$BOOTED_ENTRY" || { echo "[ERROR] Cannot confirm fallback entry." >&2; exit 1; }
+        confirm_default_entry "$BOOTED_ENTRY" || { echo "[ERROR] The way back to this version could not be made sure. The update was not installed." >&2; exit 1; }
         run_priv "$UPGRADE_BIN" apply --version "$VERSION"
         CANDIDATE="$(trial_entry "${IMAGE_ID}_${VERSION}")"
         run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE"
-        echo "Armed single-boot oneshot trial for ${CANDIDATE}. Next reboot will revert automatically unless you run: beonux-update --keep"
+        echo "Version ${VERSION} is ready. Restart to try it."
+        echo "If you do not keep it there, the computer returns to this version at the restart after it."
         exit 0
         ;;
     keep)
@@ -190,27 +199,27 @@ case "$MODE" in
         fi
         BOOTED_ENTRY="$(detect_booted_entry || true)"
         if [[ ! "$BOOTED_ENTRY" =~ ^beonux(-[[:alnum:]-]+)?_[[:alnum:]._-]+(\+[0-9]+(-[0-9]+)?)?\.efi$ ]]; then
-            echo "[ERROR] Could not determine the currently booted entry; refusing to guess or report success." >&2
+            echo "[ERROR] It is not known which version this computer started. Nothing was changed." >&2
             exit 1
         fi
         run_priv "$BLESS_BIN" good
         # After blessing, strip any +<tries>(-<done>) counter from the entry ID if present.
         PIN_ENTRY="$(printf '%s' "$BOOTED_ENTRY" | sed -E 's/\+[0-9]+(-[0-9]+)?(\.efi)$/\2/')"
         if ! run_priv test -f "${EFI_DIR}/EFI/Linux/${PIN_ENTRY}"; then
-            echo "[ERROR] Blessed boot entry is missing from the EFI partition." >&2
+            echo "[ERROR] The start file of this version is missing, so it cannot be kept." >&2
             exit 1
         fi
         run_priv "$BOOTCTL_BIN" set-default "$PIN_ENTRY"
         if ! confirm_default_entry "$PIN_ENTRY"; then
-            echo "[ERROR] Could not confirm default boot entry changed to ${PIN_ENTRY}." >&2
+            echo "[ERROR] Another version would still start, so this one is not kept (${PIN_ENTRY})." >&2
             exit 1
         fi
-        echo "Blessed booted entry (${BOOTED_ENTRY}) and confirmed default pinned to ${PIN_ENTRY}."
+        echo "This version is kept. The computer starts it from now on (${PIN_ENTRY})."
         exit 0
         ;;
     return-previous)
         echo "=== Return to previous system ==="
-        echo "Personal files in /home are preserved; check app-data compatibility if downgrading."
+        echo "Your files stay as they are. An app may not read files that its newer version has changed."
         if [ "$DRY_RUN" -eq 1 ]; then
             echo "[dry-run] ${UPGRADE_BIN} rollback"
             exit 0
@@ -220,12 +229,12 @@ case "$MODE" in
         ;;
 esac
 
-echo "=== Beonux System Upgrade ==="
-show_about
+echo "=== Software Update ==="
+show_version
 echo
 
-printf '%s\n' '1. Try an update once' '2. Keep this update' '3. Return to the previous system' '4. Close' '5. Refresh developer tools and search index'
-read -r -p "Choose an action [4]: " action || exit 0
+printf '%s\n' '1. Look for an update and try it once' '2. Keep the version I am trying' '3. Go back to the version before' '4. Close' '5. Update developer tools and the search index'
+read -r -p "Type a number, or press Return to close: " action || exit 0
 options=(--efi "$EFI_DIR")
 if (( DRY_RUN )); then options+=(--dry-run); fi
 case "$action" in
@@ -238,5 +247,5 @@ case "$action" in
         if command -v mise >/dev/null; then mise upgrade --yes; fi
         if command -v beonux-search >/dev/null; then beonux-search --reindex; fi
         ;;
-    *) echo "Unknown action." >&2; exit 1 ;;
+    *) echo "Type a number from 1 to 5." >&2; exit 1 ;;
 esac

@@ -100,6 +100,17 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             self.assertEqual(res.returncode, 0, f"{args}: {res.stderr}")
             self.assertIn(needle, res.stdout)
 
+        # What a person sees first is one sentence, not the state of the start files.
+        with tempfile.TemporaryDirectory() as td:
+            release = Path(td, "os-release")
+            release.write_text('NAME="Beonux"\nVERSION="0.0.2 (Prodigy)"\nVERSION_ID=0.0.2\n', encoding="utf-8")
+            for file, said in ((release, "Beonux 0.0.2 (Prodigy)."), (Path(td, "none"), "Beonux.")):
+                res = subprocess.run(["bash", str(upd)], input="4\n", capture_output=True, text=True, check=False,
+                                     env={**os.environ, "BEONUX_OS_RELEASE": str(file)})
+                self.assertEqual((res.returncode, res.stderr), (0, ""))
+                self.assertIn(f"This computer runs {said}\n", res.stdout)
+                self.assertNotRegex(res.stdout, "(?i)slot|bless|oneshot|uki")
+
         # --keep MUST fail cleanly on empty EFI / missing boot utilities (never false-positive 0)
         with tempfile.TemporaryDirectory() as td:
             empty_efi = Path(td) / "efi"
@@ -156,7 +167,7 @@ fi
             )
             self.assertEqual(ok_res.returncode, 0, ok_res.stderr)
             self.assertEqual(state_file.read_text(encoding="utf-8").strip(), "beonux_0.0.2.efi")
-            self.assertIn("confirmed default pinned to beonux_0.0.2.efi", ok_res.stdout)
+            self.assertIn("starts it from now on (beonux_0.0.2.efi)", ok_res.stdout)
 
         cargo_toml = Path(ROOT, "Cargo.toml").read_text(encoding="utf-8")
         self.assertIn('license = "MIT OR Apache-2.0"', cargo_toml)
