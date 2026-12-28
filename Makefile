@@ -18,6 +18,7 @@ test: check docs
 
 coverage:
 	@bash scripts/coverage.sh
+	@python3 scripts/coverage.py
 
 bench:
 	@bash scripts/bench.sh
