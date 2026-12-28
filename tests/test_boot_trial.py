@@ -1,10 +1,10 @@
 """Exercise trial and default selection across the updater and bootctl boundary."""
 import json
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 
 class BootTrialTest(unittest.TestCase):

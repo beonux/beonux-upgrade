@@ -31,3 +31,15 @@ jobs:
           components: clippy, llvm-tools-preview
       - name: Run repository checks
         run: make test && make coverage && make bench
+
+  python:
+    name: Python lint (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m venv "$RUNNER_TEMP/lint"
+      - run: '"$RUNNER_TEMP/lint/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: -r .github/ruff.txt'
+      - run: '"$RUNNER_TEMP/lint/bin/ruff" check .'
