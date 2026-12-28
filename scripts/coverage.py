@@ -43,7 +43,8 @@ def lines_of(code: types.CodeType) -> set[int]:
     """Lines with code, in this block and the blocks inside it."""
     found = {line for _, _, line in code.co_lines() if line}
     for inner in code.co_consts:
-        if isinstance(inner, types.CodeType):
+        # Python 3.14 keeps annotations in a block that runs only when a program asks for them.
+        if isinstance(inner, types.CodeType) and inner.co_name != "__annotate__":
             found |= lines_of(inner)
     return found
 
