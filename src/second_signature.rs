@@ -34,6 +34,15 @@ const SIGNATURE: &str = "/run/beonux-upgrade/SHA256SUMS.mldsa";
 /// A signature made for something else does not count for an update.
 const PURPOSE: &str = "context-string:beonux-update";
 
+/// Why an update is not installed. Each kind has its own status, so that a person is told the right thing.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The list or its second signature did not arrive: status 4.
+    NotFetched(String),
+    /// The second signature does not allow this update: status 3.
+    NotSigned(String),
+}
+
 /// The first of these files that is there.
 fn first_there(ops: &dyn SystemOps, paths: [&'static str; 2]) -> Option<&'static str> {
     paths.into_iter().find(|path| ops.path_exists(Path::new(path)))
@@ -59,26 +68,40 @@ fn address(ops: &dyn SystemOps) -> Result<String, String> {
         .ok_or_else(|| "the address of the updates is not known".to_string())
 }
 
-/// The list of files whose second signature is right, or `None` when this version has no key for one.
-pub fn signed_list(ops: &dyn SystemOps) -> Result<Option<Vec<ChecksumEntry>>, String> {
-    let Some(key) = first_there(ops, KEYS) else {
-        return Ok(None);
-    };
+/// Fetch the list of files and its second signature.
+///
+/// curl only prints them, and `cat` writes the files: the AppArmor rules of curl forbid it to write in `/run`.
+fn fetch(ops: &dyn SystemOps) -> Result<(), String> {
     let address = address(ops)?;
     run(ops, "install", &["-d", "-m", "0700", FOLDER], "no room for the list")?;
     for (name, place) in [("SHA256SUMS", LIST), ("SHA256SUMS.mldsa", SIGNATURE)] {
         let from = format!("{address}/{name}");
         let limits = ["--proto", "=http,https", "--max-filesize", "1000000", "--max-time", "60"];
-        let args = [&["-fsSL"], &limits[..], &["-o", place, &from]].concat();
-        run(ops, "curl", &args, &format!("{name} did not arrive"))?;
+        let print = ["-o", "pipefail", "-c", r#"curl "${@:2}" | cat > "$1""#, "fetch", place, "-fsSL"];
+        let args = [&print[..], &limits[..], &[from.as_str()]].concat();
+        run(ops, "bash", &args, &format!("{name} did not arrive"))?;
     }
+    Ok(())
+}
+
+/// The list of files whose second signature is right, or `None` when this version has no key for one.
+pub fn signed_list(ops: &dyn SystemOps) -> Result<Option<Vec<ChecksumEntry>>, Refusal> {
+    let Some(key) = first_there(ops, KEYS) else {
+        return Ok(None);
+    };
+    fetch(ops).map_err(Refusal::NotFetched)?;
+    checked_list(ops, key).map(Some).map_err(Refusal::NotSigned)
+}
+
+/// The fetched list, once this key confirms its signature.
+fn checked_list(ops: &dyn SystemOps, key: &str) -> Result<Vec<ChecksumEntry>, String> {
     let check = [
         "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", LIST, "-sigfile", SIGNATURE, "-pkeyopt",
         PURPOSE,
     ];
     run(ops, "openssl", &check, "the second signature is not right")?;
     let text = ops.read_file(Path::new(LIST)).unwrap_or_default();
-    parse_sha256sums(&text).map(Some)
+    parse_sha256sums(&text)
 }
 
 /// The two halves of a SHA-256 checksum.
@@ -231,17 +254,35 @@ mod tests {
     }
 
     #[test]
+    fn a_fetched_file_is_written_as_it_is_and_a_missing_one_is_told() {
+        let desk = Desk::new("fetched");
+        desk.write("source/SHA256SUMS.mldsa", "\n two \r\n\n");
+        let (from, place) = (desk.place("source/SHA256SUMS.mldsa"), desk.place("arrived"));
+        assert!(desk.apply().1.is_ascii());
+        let asked = desk.asked.borrow().iter().find(|line| line.starts_with("bash")).cloned().unwrap();
+        let script = asked.split_once("-c ").and_then(|(_, rest)| rest.split_once(" fetch ")).unwrap().0;
+        let place_text = place.to_str().unwrap();
+        for (address, arrives) in [(format!("file://{}", from.display()), true), ("file:///not/there".into(), false)] {
+            let args = ["-o", "pipefail", "-c", script, "fetch", place_text, "-fsSL", &address];
+            assert_eq!(HostOps.exec("bash", &args).unwrap().success, arrives);
+            if arrives {
+                assert_eq!(fs::read(&place).unwrap(), fs::read(&from).unwrap());
+            }
+        }
+    }
+
+    #[test]
     fn nothing_is_installed_when_the_second_signature_is_wrong_or_missing() {
-        for (broken, words) in [
-            ("openssl", "failed to execute openssl"),
-            ("pkeyutl", "the second signature is not right: it said no"),
-            ("SHA256SUMS.mldsa", "SHA256SUMS.mldsa did not arrive"),
-            ("install -d", "no room for the list"),
+        for (broken, number, words) in [
+            ("openssl", 3, "failed to execute openssl"),
+            ("pkeyutl", 3, "the second signature is not right: it said no"),
+            ("SHA256SUMS.mldsa", 4, "SHA256SUMS.mldsa did not arrive"),
+            ("install -d", 4, "no room for the list"),
         ] {
             let mut desk = Desk::new("wrong");
             desk.broken = broken;
             let (status, said) = desk.apply();
-            assert_eq!(status, 3, "{said}");
+            assert_eq!(status, number, "{said}");
             assert!(said.contains(words), "{said}");
             assert!(!desk.asked.borrow().join("\n").contains("sysupdate"));
         }
@@ -293,9 +334,10 @@ mod tests {
     fn an_unknown_address_or_a_damaged_list_is_refused() {
         let desk = Desk::new("damaged");
         desk.write(LIST, "no checksum");
-        assert!(signed_list(&desk).unwrap_err().contains("line 1"));
+        assert!(matches!(signed_list(&desk), Err(Refusal::NotSigned(why)) if why.contains("line 1")));
         desk.write("/etc/sysupdate.d/90-uki.transfer", "[Source]\nPath=/a/folder\n");
-        assert_eq!(signed_list(&desk).unwrap_err(), "the address of the updates is not known");
+        let unknown = "the address of the updates is not known".to_string();
+        assert_eq!(signed_list(&desk).unwrap_err(), Refusal::NotFetched(unknown));
         assert_eq!(halves("short"), None);
         assert_eq!(halves(&"z".repeat(64)), None);
         assert_eq!(halves(&format!("{}{}", "0".repeat(32), "z".repeat(32))), None);

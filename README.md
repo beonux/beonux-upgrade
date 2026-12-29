@@ -162,7 +162,7 @@ Those tests cannot tell whether the screen works or whether you can sign in. Bef
 
 ### Two signatures on an update
 
-`apply` installs an update only when two signatures on its list of files are right: the OpenPGP one, which systemd-sysupdate checks, and one with ML-DSA-65 (FIPS 204), which a quantum computer cannot forge. The public key for the second one is `/usr/share/beonux/keys/update-key.pem`, or `/etc/beonux/update-key.pem` if you put another one there. With a wrong second signature nothing is installed, and `apply` ends with status 3. An image without such a key, such as a development build, checks the first signature only.
+`apply` installs an update only when two signatures on its list of files are right: the OpenPGP one, which systemd-sysupdate checks, and one with ML-DSA-65 (FIPS 204), which a quantum computer cannot forge. The public key for the second one is `/usr/share/beonux/keys/update-key.pem`, or `/etc/beonux/update-key.pem` if you put another one there. With a wrong second signature nothing is installed, and `apply` ends with status 3. If the signature cannot be fetched, nothing is installed either, and the status is 4. An image without such a key, such as a development build, checks the first signature only.
 
 ### Know what the command did
 

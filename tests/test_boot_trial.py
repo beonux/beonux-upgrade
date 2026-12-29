@@ -56,7 +56,9 @@ class BootTrialTest(unittest.TestCase):
         """The person reads why, in their language. Another failure keeps its own words."""
         works = upgrade.read_text()
         for status, language, words in ((3, "en_GB.UTF-8", "[ERROR] The second signature of this update is not right."),
-                                        (3, "fr_FR.UTF-8", "[ERREUR] La seconde signature"), (1, "en_GB.UTF-8", None)):
+                                        (3, "fr_FR.UTF-8", "[ERREUR] La seconde signature"),
+                                        (4, "en_GB.UTF-8", "[ERROR] The signatures of this update could not be fetched."),
+                                        (4, "fr_FR.UTF-8", "[ERREUR] Les signatures de cette mise à jour"), (1, "en_GB.UTF-8", None)):
             upgrade.write_text(works.replace('echo "$*" >> "$FIXTURE/log"', f"exit {status}"))
             trial = subprocess.run(["bash", wrapper, "--try-once"], env={**env, "LC_ALL": language}, capture_output=True, text=True)
             self.assertEqual(trial.returncode, status)
