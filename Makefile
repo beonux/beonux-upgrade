@@ -7,6 +7,7 @@ check:
 	@python3 scripts/check-diagrams.py
 	@bash -n bin/beonux-update
 	@python3 scripts/check-readme.py
+	@python3 scripts/check-name.py
 	@cargo clippy --all-targets -- -D warnings
 
 docs:
