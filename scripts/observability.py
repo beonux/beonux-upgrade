@@ -37,7 +37,7 @@ def count_fuzz_targets(root: Path) -> int:
     return len(rs) + len(py)
 
 
-def check_workflows_pinned(root: Path) -> tuple[int, bool]:
+def workflow_count_and_pinning(root: Path) -> tuple[int, bool]:
     """Return `(workflow_count, all_actions_sha_pinned)` for `.github/workflows/*.yml`."""
     wfs = sorted(glob.glob(str(root / ".github/workflows/*.yml")))
     if not wfs:
@@ -61,7 +61,7 @@ def collect_telemetry(root: Path) -> dict[str, object]:
     """Collect a deterministic, machine-readable telemetry snapshot for `root`."""
     theorems, lean_clean = count_lean_theorems(root)
     fuzzers = count_fuzz_targets(root)
-    wf_count, wf_pinned = check_workflows_pinned(root)
+    wf_count, wf_pinned = workflow_count_and_pinning(root)
     return {
         "schema": SCHEMA_VERSION,
         "organization": "beonux",

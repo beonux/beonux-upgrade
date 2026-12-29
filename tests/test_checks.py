@@ -66,7 +66,7 @@ class TestChecks(unittest.TestCase):
         self.assertIn(words, self.check(check))
         (self.copy / name).write_text(before, encoding="utf-8")
 
-    def test_diagrams(self) -> None:
+    def test_each_fault_of_a_diagram_is_told(self) -> None:
         """Every fault that the diagram standard names is found."""
         page = self.copy / "docs" / "drawing.md"
         page.parent.mkdir(exist_ok=True)
@@ -82,7 +82,7 @@ class TestChecks(unittest.TestCase):
             self.complains("check-diagrams.py", "docs/drawing.md", old, new, words)
         self.complains("check-diagrams.py", ".standards-version", "v", "", "needs a release")
 
-    def test_readme(self) -> None:
+    def test_each_fault_of_a_readme_is_told(self) -> None:
         """Every fault that the README check knows is found."""
         page = re.search(r'"(docs/\w+\.md)"', (ROOT / "scripts/check-readme.py").read_text(encoding="utf-8"))
         guide = page[1] if page else "DEVELOPMENT.md"
@@ -100,7 +100,7 @@ class TestChecks(unittest.TestCase):
             if words in (ROOT / "scripts/check-readme.py").read_text(encoding="utf-8"):
                 self.complains("check-readme.py", name, old, new, words)
 
-    def test_programs_start(self) -> None:
+    def test_the_two_reports_run_by_themselves(self) -> None:
         """The two reports end well when they are started by themselves."""
         names = ("observability.py", "sbom.py")
         for path in filter(Path.is_file, (ROOT / "scripts" / name for name in names)):

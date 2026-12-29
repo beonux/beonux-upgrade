@@ -7,7 +7,7 @@ fn bin() -> &'static str {
 }
 
 #[test]
-fn cli_help_version_and_dry_run_commands() {
+fn the_program_answers_help_version_status_and_dry_runs() {
     let out = Command::new(bin()).arg("--help").output().unwrap();
     assert!(out.status.success());
     let out = Command::new(bin()).arg("--version").output().unwrap();

@@ -217,7 +217,7 @@ mod tests {
     }
 
     #[test]
-    fn sha256_matches_nist_fips_180_4_vectors_and_streaming() {
+    fn sha256_matches_the_examples_of_nist_whole_and_in_parts() {
         assert_eq!(
             sha256_bytes(b""),
             "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -240,7 +240,7 @@ mod tests {
     }
 
     #[test]
-    fn version_ordering_channel_os_release_and_json_escape() {
+    fn versions_channels_and_system_files_are_read_exactly() {
         assert_eq!(ReleaseChannel::parse("stable"), Some(ReleaseChannel::Stable));
         assert_eq!(ReleaseChannel::parse("release"), Some(ReleaseChannel::Stable));
         assert_eq!(ReleaseChannel::parse("testing"), Some(ReleaseChannel::Testing));
@@ -273,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn sha256sums_manifest_bundle_resolution_and_checksum_verification() {
+    fn the_newest_complete_release_is_chosen_and_its_checksums_checked() {
         let d = "a".repeat(64);
         let manifest = format!(
             "# comment\n\n\
@@ -326,7 +326,7 @@ mod tests {
     }
 
     #[test]
-    fn uki_slot_parsing_discovery_and_rollback_selection() {
+    fn a_rollback_chooses_an_older_system_that_started_well() {
         assert_eq!(parse_uki_slot("beonux.txt"), None);
         assert_eq!(parse_uki_slot("beonux_0.0.1+abc.efi"), None);
         assert_eq!(parse_uki_slot("beonux_0.0.1+2-xyz.efi"), None);
@@ -364,7 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn recovery_inspection_and_atomic_upgrade_all_branches() {
+    fn recovery_is_replaced_whole_or_not_at_all() {
         let _def = RecoveryPaths::default();
         let entry = render_recovery_loader_entry("0.0.1");
         assert!(entry.contains("0.0.1"));
@@ -406,7 +406,7 @@ mod tests {
     }
 
     #[test]
-    fn cli_command_parsing_all_subcommands_and_error_branches() {
+    fn every_command_is_read_and_a_wrong_one_is_refused() {
         assert_eq!(Command::parse(["beonux-upgrade"]).unwrap(), Command::Help);
         assert_eq!(Command::parse(["beonux-upgrade", "help"]).unwrap(), Command::Help);
         assert_eq!(Command::parse(["beonux-upgrade", "--version"]).unwrap(), Command::Version);
@@ -500,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn health_sysupdate_and_cli_execution_cover_100_percent() {
+    fn every_command_runs_and_reports_a_failure() {
         let dir = temp_dir("exec");
         fs::create_dir_all(dir.join("efi/EFI/Linux")).unwrap();
         fs::write(dir.join("efi/EFI/Linux/beonux-znver4_0.0.1.efi"), b"").unwrap();
@@ -683,7 +683,7 @@ mod tests {
     }
 
     #[test]
-    fn localization_100_percent_completeness_and_placeholder_parity() {
+    fn six_languages_have_every_text_with_the_same_places() {
         assert_eq!(Locale::ALL.len(), 6);
         assert_eq!(Locale::parse("en_GB.UTF-8"), Some(Locale::EnGb));
         assert_eq!(Locale::parse("en_US.UTF-8"), Some(Locale::EnUs));
@@ -716,7 +716,7 @@ mod tests {
     }
 
     #[test]
-    fn exhaustive_region_error_paths_reach_100_percent_coverage() {
+    fn a_file_that_cannot_be_read_or_written_is_an_error() {
         use std::env;
         use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
         static SEQ: AtomicU64 = AtomicU64::new(0);

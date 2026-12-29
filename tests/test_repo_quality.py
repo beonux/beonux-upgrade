@@ -23,7 +23,7 @@ FUZZ_TARGETS = [
 class TestBeonuxUpgradeQuality(unittest.TestCase):
     """Verify fuzzing, formal proofs, workflow pinning, and documentation coverage."""
 
-    def test_clusterfuzzlite_targets_and_corpora(self):
+    def test_every_fuzz_target_has_its_corpus(self):
         """Verify all 7 ClusterFuzzLite fuzz targets and seed corpora exist."""
         toml = Path(ROOT, "fuzz/Cargo.toml").read_text(encoding="utf-8")
         for target in FUZZ_TARGETS:
@@ -33,7 +33,7 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
         self.assertTrue(Path(ROOT, ".clusterfuzzlite/Dockerfile").is_file())
         self.assertTrue(Path(ROOT, ".clusterfuzzlite/build.sh").is_file())
 
-    def test_lean4_proofs_sorry_free(self):
+    def test_every_lean_proof_is_finished(self):
         """Verify Lean 4 proofs exist with >= 20 theorems and zero sorry/admit/axiom."""
         lean_files = sorted(glob.glob(os.path.join(ROOT, "proofs/**/*.lean"), recursive=True))
         self.assertGreaterEqual(len(lean_files), 5)
@@ -44,7 +44,7 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             count += len(re.findall(r"^\s*theorem\s+\w+", src, re.MULTILINE))
         self.assertGreaterEqual(count, 20)
 
-    def test_workflows_sha_pinned(self):
+    def test_every_workflow_is_pinned(self):
         """Verify all GitHub Actions workflows are SHA-pinned with least-privilege permissions."""
         uses_re = re.compile(r"uses:\s+([^\s#]+)")
         sha_re = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_./-]+)?@[0-9a-f]{40}$")
@@ -54,7 +54,7 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             for m in uses_re.finditer(body):
                 self.assertRegex(m.group(1), sha_re, f"unpinned action in {wf}")
 
-    def test_python_docstrings_complete(self):
+    def test_every_python_function_has_a_docstring(self):
         """Verify 100% Python AST docstring coverage across scripts/ and tests/."""
         for p in sorted(glob.glob(os.path.join(ROOT, "scripts/*.py")) + glob.glob(os.path.join(ROOT, "tests/*.py"))):
             tree = ast.parse(Path(p).read_text(encoding="utf-8"), filename=p)
@@ -64,7 +64,7 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
                     if not node.name.startswith("_"):
                         self.assertIsNotNone(ast.get_docstring(node), f"{p}:{node.name}")
 
-    def test_sysupdate_definitions_target_canonical_usr_layout(self):
+    def test_an_update_writes_only_to_the_places_of_the_layout(self):
         """Verify sysupdate.d definitions match Core's hermetic /usr EROFS + dm-verity layout."""
         sysupdate_dir = Path(ROOT, "systemd/sysupdate.d")
         expected = {
@@ -80,7 +80,7 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             for needle in needles:
                 self.assertIn(needle, body, f"{fname} missing {needle}")
 
-    def test_beonux_update_try_once_return_previous_and_about(self):
+    def test_the_update_command_can_try_once_and_go_back(self):
         """Verify beonux-update supports --about, --try-once, strict --keep, and --return-previous."""
         import subprocess
         import tempfile

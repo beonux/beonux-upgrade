@@ -10,7 +10,7 @@ from pathlib import Path
 class BootTrialTest(unittest.TestCase):
     """Use isolated boot entries with the stable IDs returned by bootctl."""
 
-    def test_trial_pins_baseline_and_arms_exact_version(self):
+    def test_a_trial_keeps_the_old_system_and_starts_the_new_one_once(self):
         """Ignore exhausted newer versions and fail on a contradictory firmware default."""
         wrapper = Path(__file__).resolve().parents[1] / "bin/beonux-update"
         with tempfile.TemporaryDirectory() as tmp:
