@@ -43,6 +43,7 @@ french() {
         '=== Return to previous system ===') printf '%s' "=== Revenir au système précédent ===" ;;
         'This computer runs Beonux%s.') printf '%s' "Cet ordinateur utilise Beonux%s." ;;
         'Your files stay as they are when you update or go back.') printf '%s' "Vos fichiers restent tels quels quand vous mettez à jour ou revenez en arrière." ;;
+        'Version %s did not start well on this computer. It is not offered again; the next one is.') printf '%s' "La version %s n’a pas bien démarré sur cet ordinateur. Elle n’est plus proposée ; la suivante le sera." ;;
         'Your files stay as they are. An app may not read files that its newer version has changed.') printf '%s' "Vos fichiers restent tels quels. Une app peut ne pas lire les fichiers que sa version plus récente a modifiés." ;;
         '[ERROR] %s binary not found.') printf '%s' "[ERREUR] Le programme %s est introuvable." ;;
         '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.') printf '%s' "[ERREUR] Le programme %s est introuvable : la mise à jour ne peut pas être essayée." ;;
@@ -109,6 +110,16 @@ show_version() {
     if [ -r "$file" ]; then words="$(sed -n 's/^VERSION="\{0,1\}\([^"]*\)"\{0,1\}$/ \1/p' "$file")"; fi
     say 'This computer runs Beonux%s.' "${words}"
     say 'Your files stay as they are when you update or go back.'
+    show_failed_version
+}
+
+# beonux-upgrade notes the version that did not pass its trial here. Its first line is the version.
+show_failed_version() {
+    local file="${BEONUX_FAILED_VERSION:-/var/lib/beonux/failed-version}" failed=""
+    if [ -r "$file" ]; then read -r failed < "$file" || true; fi
+    if [[ "$failed" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
+        say 'Version %s did not start well on this computer. It is not offered again; the next one is.' "$failed"
+    fi
 }
 
 trial_entry() {

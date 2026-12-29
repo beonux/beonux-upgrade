@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 use crate::cli::RecoveryAction;
+use crate::failed::{failed_version, note_given_up, note_outcome, refused_offer, FailedVersion};
 use crate::health::run_health_checks_with;
 use crate::recovery::{inspect_recovery, upgrade_recovery_from_file};
 use crate::runtime::SystemOps;
@@ -58,6 +59,7 @@ Usage:\n  \
   beonux-upgrade recovery upgrade --source <file> --version <ver> [--sha256 <hex>] [--dry-run]\n  \
   beonux-upgrade verify [--json]\n  \
   beonux-upgrade health\n  \
+  beonux-upgrade note\n  \
   beonux-upgrade clean [--dry-run]",
         env!("CARGO_PKG_VERSION")
     );
@@ -68,6 +70,7 @@ pub(crate) fn run_status<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut
     let efi_dir = ops.efi_linux_dir();
     let slots = discover_slots(&efi_dir);
     let rec = inspect_recovery(&ops.recovery_paths());
+    let failed = failed_version(ops);
 
     if json {
         let mut slots_json = String::from("[");
@@ -91,11 +94,16 @@ pub(crate) fn run_status<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut
             .unwrap_or_else(|| "null".to_string());
         let _ = writeln!(
             stdout,
-            "{{\"pretty_name\":\"{}\",\"image_id\":\"{}\",\"image_version\":\"{}\",\"slots\":{},\"recovery\":{{\"present\":{},\"version\":{},\"checksum_valid\":{}}}}}",
+            "{{\"pretty_name\":\"{}\",\"image_id\":\"{}\",\"image_version\":\"{}\",\"slots\":{},\"failed\":{},\"recovery\":{{\"present\":{},\"version\":{},\"checksum_valid\":{}}}}}",
             json_escape(&pretty),
             json_escape(&image_id),
             json_escape(&version),
             slots_json,
+            failed.map_or_else(|| "null".to_string(), |f| format!(
+                "{{\"version\":\"{}\",\"reason\":\"{}\"}}",
+                json_escape(&f.version),
+                json_escape(&f.reason)
+            )),
             rec.present,
             rec_ver,
             rec.checksum_valid
@@ -114,6 +122,9 @@ pub(crate) fn run_status<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut
                 s.version,
                 assessment_str(&s.assessment)
             );
+        }
+        if let Some(failed) = &failed {
+            print_output(stdout, &sentence(failed));
         }
         let _ = writeln!(
             stdout,
@@ -155,7 +166,13 @@ pub(crate) fn run_health<W: Write, E: Write>(
     stdout: &mut W,
     stderr: &mut E,
 ) -> u8 {
-    match watch(ops) {
+    let outcome = watch(ops);
+    // The trial itself decides, also when the note cannot be written.
+    let (_, image_id, running) = read_os_meta(ops);
+    if let Err(err) = note_outcome(ops, &image_id, &running, outcome.as_ref().copied().map_err(String::as_str)) {
+        fail(stderr, "health", &format!("{NOT_NOTED}: {err}"));
+    }
+    match outcome {
         Ok(()) => {
             let _ = writeln!(stdout, "This system passed its trial and can be kept.");
             0
@@ -163,6 +180,15 @@ pub(crate) fn run_health<W: Write, E: Write>(
         Err(reason) => fail(stderr, "health", &reason),
     }
 }
+
+/// Look for a version that was given up. Every start does this, as `health` runs in a trial only.
+pub(crate) fn run_note<E: Write>(ops: &dyn SystemOps, stderr: &mut E) -> u8 {
+    let (_, image_id, running) = read_os_meta(ops);
+    note_given_up(ops, &image_id, &running)
+        .map_or_else(|err| fail(stderr, "note", &format!("{NOT_NOTED}: {err}")), |()| 0)
+}
+
+const NOT_NOTED: &str = "the failed version could not be noted";
 
 /// Report a failed command and return its exit code.
 fn fail<E: Write>(stderr: &mut E, command: &str, err: &str) -> u8 {
@@ -187,6 +213,20 @@ fn reboot_if<E: Write>(ops: &dyn SystemOps, reboot: bool, dry_run: bool, stderr:
     }
 }
 
+/// What a person reads about a version that is not offered again.
+fn sentence(failed: &FailedVersion) -> String {
+    format!(
+        "Version {} did not pass its trial on this computer ({}). It is not offered again.",
+        failed.version, failed.reason
+    )
+}
+
+/// The text of one field in the flat answer of systemd-sysupdate, or nothing.
+fn json_text<'a>(answer: &'a str, field: &str) -> &'a str {
+    let after = answer.split_once(&format!("\"{field}\":\"")).map_or("", |(_, rest)| rest);
+    after.split('"').next().unwrap_or_default()
+}
+
 pub(crate) fn run_check<W: Write, E: Write>(
     ops: &dyn SystemOps,
     channel: ReleaseChannel,
@@ -209,7 +249,13 @@ pub(crate) fn run_check<W: Write, E: Write>(
             0
         }
         Ok(out) => {
-            print_output(stdout, &out);
+            let candidate = if json { json_text(&out, "available") } else { out.as_str() };
+            let running = read_os_meta(ops).2;
+            match refused_offer(ops, &running, candidate) {
+                Some(_) if json => print_output(stdout, "{\"available\":null}"),
+                Some(failed) => print_output(stdout, &sentence(&failed)),
+                None => print_output(stdout, &out),
+            }
             0
         }
         Err(err) => fail(stderr, "check", &err),

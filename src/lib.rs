@@ -8,6 +8,8 @@
 pub mod cli;
 /// What each `beonux-upgrade` command does.
 pub mod commands;
+/// The version that did not pass its trial, and why it is not offered again.
+pub mod failed;
 /// Boot and pre-upgrade health verification probes.
 pub mod health;
 /// Embedded 6-locale internationalization catalogs.
@@ -68,6 +70,7 @@ fn execute_cli_owned<W: Write, E: Write>(
         Ok(Command::Status { json }) => commands::run_status(ops, json, stdout),
         Ok(Command::Verify { json }) => commands::run_verify(ops, json, stdout),
         Ok(Command::Health) => commands::run_health(ops, stdout, stderr),
+        Ok(Command::Note) => commands::run_note(ops, stderr),
         Ok(Command::Check {
             channel,
             json,
@@ -135,7 +138,7 @@ mod tests {
         pub(crate) now: Cell<u32>,
         /// Answers every command when set, in place of `cmds`.
         pub(crate) timeline: Option<Timeline>,
-        files: HashMap<PathBuf, String>,
+        pub(crate) files: HashMap<PathBuf, String>,
         paths: Vec<PathBuf>,
         cmds: HashMap<(String, Vec<String>), Result<CmdResult, String>>,
         efi_dir: PathBuf,
@@ -200,6 +203,10 @@ mod tests {
 
         fn efi_linux_dir(&self) -> PathBuf {
             self.efi_dir.clone()
+        }
+
+        fn failed_version_file(&self) -> PathBuf {
+            self.efi_dir.join("../../../var/failed-version")
         }
 
         fn recovery_paths(&self) -> RecoveryPaths {
@@ -674,7 +681,7 @@ mod tests {
         host.wait_one_second();
         assert!(started.elapsed().as_secs() >= 1);
         let _ = host.efi_linux_dir();
-        let _ = host.recovery_paths();
+        let _ = (host.recovery_paths(), host.failed_version_file());
         let _ = find_sysupdate_bin();
         assert!(run_sysupdate(&["check"], true).is_ok());
         assert!(set_boot_default("beonux_0.0.1.efi", true).is_ok());

@@ -8,7 +8,7 @@ repository = "https://github.com/beonux/beonux-upgrade"
 
 [dependencies]
 # Our own crate, and the only dependency. Pinned by commit.
-beonux-decisions = { git = "https://github.com/beonux/beonux-decisions", rev = "d0cf059cff883fa7cc726bc59de66588c4277d99" }
+beonux-decisions = { git = "https://github.com/beonux/beonux-decisions", rev = "1c96f689c8e657ace46d1d8ceb584f544d4d895b" }
 
 [[bench]]
 name = "upgrade_bench"

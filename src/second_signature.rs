@@ -231,6 +231,9 @@ mod tests {
         fn efi_linux_dir(&self) -> PathBuf {
             self.root.join("efi/EFI/Linux")
         }
+        fn failed_version_file(&self) -> PathBuf {
+            self.root.join("failed-version")
+        }
         fn recovery_paths(&self) -> RecoveryPaths {
             RecoveryPaths::default()
         }
@@ -320,6 +323,9 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         crate::execute_cli_with(["beonux-upgrade", "recovery", "status"], &desk, &mut out, &mut err);
         assert!(!out.is_empty());
+        out.clear();
+        crate::execute_cli_with(["beonux-upgrade", "status"], &desk, &mut out, &mut err);
+        assert!(!String::from_utf8(out).unwrap().contains("did not pass"));
     }
 
     #[test]
