@@ -3,11 +3,11 @@
 #![forbid(unsafe_code)]
 
 use crate::cli::RecoveryAction;
-use crate::failed::{failed_version, note_given_up, note_outcome, refused_offer, FailedVersion};
+use crate::failed::{note_given_up, note_outcome, refused_offer, FailedVersion};
 use crate::health::run_health_checks_with;
 use crate::recovery::{inspect_recovery, upgrade_recovery_from_file};
 use crate::runtime::SystemOps;
-use crate::slots::{discover_slots, select_rollback_slot, BootAssessment};
+use crate::slots::{discover_slots, select_rollback_slot};
 use crate::second_signature::{Refusal, keep_only_listed, signed_list};
 use crate::sysupdate::{run_sysupdate_with, set_boot_default_with, trigger_reboot_with};
 use crate::trial::watch;
@@ -15,7 +15,7 @@ use crate::version::{json_escape, parse_os_release, ReleaseChannel};
 use std::io::Write;
 use std::path::Path;
 
-fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
+pub(crate) fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
     let raw = ops
         .read_file(Path::new("/usr/lib/os-release"))
         .unwrap_or_default();
@@ -35,17 +35,6 @@ fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
     (pretty, image_id, version)
 }
 
-fn assessment_str(a: &BootAssessment) -> String {
-    match a {
-        BootAssessment::Good => "good".to_string(),
-        BootAssessment::Pending {
-            tries_left,
-            tries_done,
-        } => format!("pending({tries_left} left, {tries_done} done)"),
-        BootAssessment::Failed { tries_done } => format!("failed({tries_done} tries)"),
-    }
-}
-
 pub(crate) fn print_help<W: Write>(w: &mut W) {
     let _ = writeln!(
         w,
@@ -63,78 +52,6 @@ Usage:\n  \
   beonux-upgrade clean [--dry-run]",
         env!("CARGO_PKG_VERSION")
     );
-}
-
-pub(crate) fn run_status<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W) -> u8 {
-    let (pretty, image_id, version) = read_os_meta(ops);
-    let efi_dir = ops.efi_linux_dir();
-    let slots = discover_slots(&efi_dir);
-    let rec = inspect_recovery(&ops.recovery_paths());
-    let failed = failed_version(ops);
-
-    if json {
-        let mut slots_json = String::from("[");
-        for (i, s) in slots.iter().enumerate() {
-            if i > 0 {
-                slots_json.push(',');
-            }
-            slots_json.push_str(&format!(
-                "{{\"filename\":\"{}\",\"image_id\":\"{}\",\"version\":\"{}\",\"state\":\"{}\"}}",
-                json_escape(&s.filename),
-                json_escape(&s.image_id),
-                json_escape(&s.version),
-                json_escape(&assessment_str(&s.assessment)),
-            ));
-        }
-        slots_json.push(']');
-        let rec_ver = rec
-            .version
-            .as_deref()
-            .map(|v| format!("\"{}\"", json_escape(v)))
-            .unwrap_or_else(|| "null".to_string());
-        let _ = writeln!(
-            stdout,
-            "{{\"pretty_name\":\"{}\",\"image_id\":\"{}\",\"image_version\":\"{}\",\"slots\":{},\"failed\":{},\"recovery\":{{\"present\":{},\"version\":{},\"checksum_valid\":{}}}}}",
-            json_escape(&pretty),
-            json_escape(&image_id),
-            json_escape(&version),
-            slots_json,
-            failed.map_or_else(|| "null".to_string(), |f| format!(
-                "{{\"version\":\"{}\",\"reason\":\"{}\"}}",
-                json_escape(&f.version),
-                json_escape(&f.reason)
-            )),
-            rec.present,
-            rec_ver,
-            rec.checksum_valid
-        );
-    } else {
-        let _ = writeln!(stdout, "=== beonux A/B Upgrade Status ===");
-        let _ = writeln!(stdout, "OS:               {pretty}");
-        let _ = writeln!(stdout, "Image ID:         {image_id}");
-        let _ = writeln!(stdout, "Running Version:  {version}");
-        let _ = writeln!(stdout, "Boot Slots:       {}", slots.len());
-        for s in &slots {
-            let _ = writeln!(
-                stdout,
-                "  - {} ({}, {})",
-                s.filename,
-                s.version,
-                assessment_str(&s.assessment)
-            );
-        }
-        if let Some(failed) = &failed {
-            print_output(stdout, &sentence(failed));
-        }
-        let _ = writeln!(
-            stdout,
-            "Recovery UKI:     {} (version={}, checksum_valid={})",
-            if rec.present { "present" } else { "missing" },
-            rec.version.as_deref().unwrap_or("none"),
-            rec.checksum_valid
-        );
-    }
-    0
 }
 
 pub(crate) fn run_verify<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W) -> u8 {
@@ -197,7 +114,7 @@ fn fail<E: Write>(stderr: &mut E, command: &str, err: &str) -> u8 {
 }
 
 /// Print the output of a command that worked, if it said anything.
-fn print_output<W: Write>(stdout: &mut W, out: &str) {
+pub(crate) fn print_output<W: Write>(stdout: &mut W, out: &str) {
     if !out.is_empty() {
         let _ = writeln!(stdout, "{out}");
     }
@@ -214,7 +131,7 @@ fn reboot_if<E: Write>(ops: &dyn SystemOps, reboot: bool, dry_run: bool, stderr:
 }
 
 /// What a person reads about a version that is not offered again.
-fn sentence(failed: &FailedVersion) -> String {
+pub(crate) fn sentence(failed: &FailedVersion) -> String {
     format!(
         "Version {} did not pass its trial on this computer ({}). It is not offered again.",
         failed.version, failed.reason

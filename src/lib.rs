@@ -24,6 +24,7 @@ pub mod runtime;
 pub mod second_signature;
 /// `systemd-boot` A/B UKI slot discovery and rollback selection.
 pub mod slots;
+mod status;
 /// `systemd-sysupdate`, `bootctl`, and reboot orchestration.
 pub mod sysupdate;
 /// The trial a new system must pass before it is kept.
@@ -67,7 +68,7 @@ fn execute_cli_owned<W: Write, E: Write>(
             commands::print_help(stdout);
             0
         }
-        Ok(Command::Status { json }) => commands::run_status(ops, json, stdout),
+        Ok(Command::Status { json }) => status::run_status(ops, json, stdout),
         Ok(Command::Verify { json }) => commands::run_verify(ops, json, stdout),
         Ok(Command::Health) => commands::run_health(ops, stdout, stderr),
         Ok(Command::Note) => commands::run_note(ops, stderr),

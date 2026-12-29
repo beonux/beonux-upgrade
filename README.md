@@ -82,7 +82,7 @@ make build
 ./target/release/beonux-upgrade status
 ```
 
-Read the image version, boot entry count and recovery status first. The command examines the current host. Missing image metadata appears as `unknown`. Use a Beonux guest to check a specific build.
+Read the image version, boot entry count and recovery status first. The command examines the current host. Without administrator rights it says that it may not look at the boot entries. Missing image metadata appears as `unknown`. Use a Beonux guest to check a specific build.
 
 ---
 
