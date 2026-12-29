@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "beonux-decisions"
 version = "0.0.1"
-source = "git+https://github.com/beonux/beonux-decisions?rev=d19bb49acab9e137a30e022a10219578b36b1cb4#d19bb49acab9e137a30e022a10219578b36b1cb4"
+source = "git+https://github.com/beonux/beonux-decisions?rev=d0cf059cff883fa7cc726bc59de66588c4277d99#d0cf059cff883fa7cc726bc59de66588c4277d99"
 
 [[package]]
 name = "beonux-upgrade"

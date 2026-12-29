@@ -7,6 +7,7 @@ use crate::health::run_health_checks_with;
 use crate::recovery::{inspect_recovery, upgrade_recovery_from_file};
 use crate::runtime::SystemOps;
 use crate::slots::{discover_slots, select_rollback_slot, BootAssessment};
+use crate::second_signature::{keep_only_listed, signed_list};
 use crate::sysupdate::{run_sysupdate_with, set_boot_default_with, trigger_reboot_with};
 use crate::trial::watch;
 use crate::version::{json_escape, parse_os_release, ReleaseChannel};
@@ -225,13 +226,27 @@ pub(crate) fn run_apply<W: Write, E: Write>(
 ) -> u8 {
     let mut args = vec!["update"];
     args.extend(version);
-    match run_sysupdate_with(ops, &args, dry_run) {
-        Ok(out) => {
-            print_output(stdout, &out);
-            reboot_if(ops, reboot, dry_run, stderr)
-        }
-        Err(err) => fail(stderr, "apply", &err),
+    // A dry run asks nobody and writes nothing, so it has nothing to check.
+    let list = match if dry_run { Ok(None) } else { signed_list(ops) } {
+        Ok(list) => list,
+        Err(err) => return refuse(stderr, &err),
+    };
+    if let Err(err) = run_sysupdate_with(ops, &args, dry_run).map(|out| print_output(stdout, &out)) {
+        return fail(stderr, "apply", &err);
     }
+    if let Some(list) = list {
+        let (_, image_id, running) = read_os_meta(ops);
+        if let Err(err) = keep_only_listed(ops, &image_id, &running, &list) {
+            return refuse(stderr, &err);
+        }
+    }
+    reboot_if(ops, reboot, dry_run, stderr)
+}
+
+/// Say that the second signature does not allow this update. The status 3 is only for this.
+fn refuse<E: Write>(stderr: &mut E, why: &str) -> u8 {
+    fail(stderr, "apply", why);
+    3
 }
 
 pub(crate) fn run_rollback<W: Write, E: Write>(

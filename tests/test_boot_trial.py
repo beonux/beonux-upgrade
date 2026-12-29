@@ -42,6 +42,7 @@ class BootTrialTest(unittest.TestCase):
             self.assertEqual(trial.returncode, 0, trial.stderr)
             self.assertEqual((root / "log").read_text().splitlines(),
                              ["set-default " + booted, "apply --version 0.0.2", "set-oneshot " + candidate])
+            self.refuse_the_second_signature(wrapper, env, root / "upgrade")
             entries[0]["isDefault"] = False
             entries[1]["isDefault"] = True
             (root / "entries").write_text(json.dumps(entries))
@@ -50,3 +51,16 @@ class BootTrialTest(unittest.TestCase):
             keep = subprocess.run(["bash", wrapper, "--keep"], env=env, capture_output=True, text=True)
             self.assertNotEqual(keep.returncode, 0)
             self.assertIn("this one is not kept (beonux-v3_0.0.1.efi)", keep.stderr)
+
+    def refuse_the_second_signature(self, wrapper, env, upgrade):
+        """The person reads why, in their language. Another failure keeps its own words."""
+        works = upgrade.read_text()
+        for status, language, words in ((3, "en_GB.UTF-8", "[ERROR] The second signature of this update is not right."),
+                                        (3, "fr_FR.UTF-8", "[ERREUR] La seconde signature"), (1, "en_GB.UTF-8", None)):
+            upgrade.write_text(works.replace('echo "$*" >> "$FIXTURE/log"', f"exit {status}"))
+            trial = subprocess.run(["bash", wrapper, "--try-once"], env={**env, "LC_ALL": language}, capture_output=True, text=True)
+            self.assertEqual(trial.returncode, status)
+            self.assertIn(words or "", trial.stderr)
+            self.assertEqual("signature" in trial.stderr, words is not None)
+            self.assertNotIn("0.0.2", trial.stdout)
+        upgrade.write_text(works)

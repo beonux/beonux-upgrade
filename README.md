@@ -160,6 +160,10 @@ The boot entry starts with three tries. The upgrade utility requires a check for
 
 Those tests cannot tell whether the screen works or whether you can sign in. Before calling a build recoverable, check the previous entry, force a failed trial in a disposable VM and verify that the next successful boot returns to your files.
 
+### Two signatures on an update
+
+`apply` installs an update only when two signatures on its list of files are right: the OpenPGP one, which systemd-sysupdate checks, and one with ML-DSA-65 (FIPS 204), which a quantum computer cannot forge. The public key for the second one is `/usr/share/beonux/keys/update-key.pem`, or `/etc/beonux/update-key.pem` if you put another one there. With a wrong second signature nothing is installed, and `apply` ends with status 3. An image without such a key, such as a development build, checks the first signature only.
+
 ### Know what the command did
 
 Use `status` to inspect boot entries, `recovery status` to check the recovery image and `verify` to see which health checks passed. The separate image utility, `beonux-ctl`, has a different interface.

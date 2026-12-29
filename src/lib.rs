@@ -18,6 +18,8 @@ pub mod manifest;
 pub mod recovery;
 /// Dependency-injected OS probe and process execution runtime.
 pub mod runtime;
+/// The second signature on an update, with ML-DSA.
+pub mod second_signature;
 /// `systemd-boot` A/B UKI slot discovery and rollback selection.
 pub mod slots;
 /// `systemd-sysupdate`, `bootctl`, and reboot orchestration.
