@@ -23,16 +23,31 @@ def BootSlot.other : BootSlot → BootSlot
   | .slotA => .slotB
   | .slotB => .slotA
 
-/-- Boot health signals checked before `systemd-bless-boot.service`. -/
+/-- What `beonux-upgrade health` sees before `systemd-bless-boot.service` runs:
+the facts of `has_passed_trial` in beonux-decisions, which decides. -/
 structure BootHealth where
-  greetdActive : Bool
-  failedUnits : Nat
-  shellReady : Bool
+  /-- Whether systemd said which services failed. -/
+  failuresKnown : Bool
+  failedServices : Nat
+  /-- Whether greetd, the sign-in screen, is running. -/
+  loginRunning : Bool
+  /-- Whole seconds since the sign-in screen last started. -/
+  loginSeconds : Nat
   deriving DecidableEq, Repr
 
-/-- A boot is healthy iff `greetd` is active, zero units failed, and the shell is ready. -/
+/-- A boot is healthy iff the list of failed services was read and is empty, and
+the sign-in screen has run for ten seconds. Nobody has signed in yet, so the
+desktop is not part of it. -/
 def BootHealth.isHealthy (h : BootHealth) : Bool :=
-  h.greetdActive && (h.failedUnits == 0) && h.shellReady
+  (h.failuresKnown && (h.failedServices == 0)) &&
+    (h.loginRunning && decide (10 ≤ h.loginSeconds))
+
+/-- The answer is yes for these four facts together, and for nothing less. -/
+theorem healthy_iff (h : BootHealth) :
+    h.isHealthy = true ↔
+      h.failuresKnown = true ∧ h.failedServices = 0 ∧
+        h.loginRunning = true ∧ 10 ≤ h.loginSeconds := by
+  simp [BootHealth.isHealthy, and_assoc]
 
 /-- Runtime state of the A/B boot counter. -/
 structure BootState where
@@ -83,16 +98,28 @@ theorem exhausted_tries_rolls_back (s : BootState) (h : BootHealth)
   simp [hu, hnot]
 
 /-- Any failed systemd unit prevents blessing. -/
-theorem failed_unit_blocks_blessing (s : BootState) (g r : Bool) (n : Nat) :
-    (s.stepBoot { greetdActive := g, failedUnits := n + 1, shellReady := r }).blessed = s.blessed := by
+theorem failed_unit_blocks_blessing (s : BootState) (h : BootHealth)
+    (hf : h.failedServices ≠ 0) : (s.stepBoot h).blessed = s.blessed := by
   apply unhealthy_never_changes_blessed
-  simp [BootHealth.isHealthy]
+  simp [BootHealth.isHealthy, hf]
 
-/-- A missing or crashed shell payload prevents blessing. -/
-theorem crashed_shell_blocks_blessing (s : BootState) (g : Bool) (n : Nat) :
-    (s.stepBoot { greetdActive := g, failedUnits := n, shellReady := false }).blessed = s.blessed := by
+/-- When systemd does not answer, nothing is blessed. -/
+theorem silent_systemd_blocks_blessing (s : BootState) (h : BootHealth)
+    (hk : h.failuresKnown = false) : (s.stepBoot h).blessed = s.blessed := by
   apply unhealthy_never_changes_blessed
-  simp [BootHealth.isHealthy]
+  simp [BootHealth.isHealthy, hk]
+
+/-- A sign-in screen that is not running prevents blessing. -/
+theorem missing_login_blocks_blessing (s : BootState) (h : BootHealth)
+    (hl : h.loginRunning = false) : (s.stepBoot h).blessed = s.blessed := by
+  apply unhealthy_never_changes_blessed
+  simp [BootHealth.isHealthy, hl]
+
+/-- A sign-in screen that restarts before its tenth second prevents blessing. -/
+theorem restarting_login_blocks_blessing (s : BootState) (h : BootHealth)
+    (hl : ¬ 10 ≤ h.loginSeconds) : (s.stepBoot h).blessed = s.blessed := by
+  apply unhealthy_never_changes_blessed
+  simp [BootHealth.isHealthy, hl]
 
 /-- A completely healthy boot promotes the active slot to blessed. -/
 theorem healthy_boot_blesses_active (s : BootState) (h : BootHealth)

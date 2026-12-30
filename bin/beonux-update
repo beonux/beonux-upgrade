@@ -43,12 +43,15 @@ french() {
         '=== Return to previous system ===') printf '%s' "=== Revenir au système précédent ===" ;;
         'This computer runs Beonux%s.') printf '%s' "Cet ordinateur utilise Beonux%s." ;;
         'Your files stay as they are when you update or go back.') printf '%s' "Vos fichiers restent tels quels quand vous mettez à jour ou revenez en arrière." ;;
+        'Version %s did not start well on this computer. It is not offered again; the next one is.') printf '%s' "La version %s n’a pas bien démarré sur cet ordinateur. Elle n’est plus proposée ; la suivante le sera." ;;
         'Your files stay as they are. An app may not read files that its newer version has changed.') printf '%s' "Vos fichiers restent tels quels. Une app peut ne pas lire les fichiers que sa version plus récente a modifiés." ;;
         '[ERROR] %s binary not found.') printf '%s' "[ERREUR] Le programme %s est introuvable." ;;
         '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.') printf '%s' "[ERREUR] Le programme %s est introuvable : la mise à jour ne peut pas être essayée." ;;
         '[ERROR] No update was found. Nothing was changed.') printf '%s' "[ERREUR] Aucune mise à jour trouvée. Rien n’a été modifié." ;;
         '[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.') printf '%s' "[ERREUR] La version actuelle n’est pas encore gardée : aucun retour ne serait possible. Gardez-la d’abord. Rien n’a été modifié." ;;
         '[ERROR] The way back to this version could not be made sure. The update was not installed.') printf '%s' "[ERREUR] Le retour à cette version n’a pas pu être assuré. La mise à jour n’a pas été installée." ;;
+        '[ERROR] The second signature of this update is not right. The update was not installed.') printf '%s' "[ERREUR] La seconde signature de cette mise à jour n’est pas valable. La mise à jour n’a pas été installée." ;;
+        '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.') printf '%s' "[ERREUR] Les signatures de cette mise à jour n’ont pas pu être téléchargées. La mise à jour n’a pas été installée. Réessayez plus tard." ;;
         'Version %s is ready. Restart to try it.') printf '%s' "La version %s est prête. Redémarrez pour l’essayer." ;;
         'If you do not keep it there, the computer returns to this version at the restart after it.') printf '%s' "Si vous ne la gardez pas, l’ordinateur revient à la version actuelle au redémarrage suivant." ;;
         '[ERROR] %s not found; cannot bless current boot slot.') printf '%s' "[ERREUR] %s est introuvable : cette version ne peut pas être gardée." ;;
@@ -107,6 +110,16 @@ show_version() {
     if [ -r "$file" ]; then words="$(sed -n 's/^VERSION="\{0,1\}\([^"]*\)"\{0,1\}$/ \1/p' "$file")"; fi
     say 'This computer runs Beonux%s.' "${words}"
     say 'Your files stay as they are when you update or go back.'
+    show_failed_version
+}
+
+# beonux-upgrade notes the version that did not pass its trial here. Its first line is the version.
+show_failed_version() {
+    local file="${BEONUX_FAILED_VERSION:-/var/lib/beonux/failed-version}" failed=""
+    if [ -r "$file" ]; then read -r failed < "$file" || true; fi
+    if [[ "$failed" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
+        say 'Version %s did not start well on this computer. It is not offered again; the next one is.' "$failed"
+    fi
 }
 
 trial_entry() {
@@ -214,7 +227,15 @@ case "$MODE" in
         # Explicitly retain the current default before a newer version appears.
         run_priv "$BOOTCTL_BIN" set-default "$BOOTED_ENTRY"
         confirm_default_entry "$BOOTED_ENTRY" || { say '[ERROR] The way back to this version could not be made sure. The update was not installed.' >&2; exit 1; }
-        run_priv "$UPGRADE_BIN" apply --version "$VERSION"
+        run_priv "$UPGRADE_BIN" apply --version "$VERSION" || {
+            status=$?
+            # Only these two statuses are about the second signature.
+            case "$status" in
+                3) say '[ERROR] The second signature of this update is not right. The update was not installed.' >&2 ;;
+                4) say '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.' >&2 ;;
+            esac
+            exit "$status"
+        }
         CANDIDATE="$(trial_entry "${IMAGE_ID}_${VERSION}")"
         run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE"
         say 'Version %s is ready. Restart to try it.' "${VERSION}"

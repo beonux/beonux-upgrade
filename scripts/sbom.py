@@ -86,7 +86,7 @@ def serialize_spdx(doc: dict[str, object]) -> str:
     return json.dumps(doc, indent=2, sort_keys=True) + "\n"
 
 
-def verify_determinism(root: Path) -> tuple[bool, int, str]:
+def compared_builds(root: Path) -> tuple[bool, int, str]:
     """Build the SBOM twice and assert byte-for-byte reproducibility."""
     first = serialize_spdx(build_spdx_document(root))
     second_doc = build_spdx_document(root)
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     args = argv if argv is not None else sys.argv[1:]
     root = Path(__file__).resolve().parents[1]
     if "--verify" in args:
-        ok, count, digest = verify_determinism(root)
+        ok, count, digest = compared_builds(root)
         if not ok:
             print("[sbom] FAIL: non-deterministic SBOM output", file=sys.stderr)
             return 1

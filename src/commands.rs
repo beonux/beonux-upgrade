@@ -3,17 +3,19 @@
 #![forbid(unsafe_code)]
 
 use crate::cli::RecoveryAction;
+use crate::failed::{note_given_up, note_outcome, refused_offer, FailedVersion};
 use crate::health::run_health_checks_with;
 use crate::recovery::{inspect_recovery, upgrade_recovery_from_file};
 use crate::runtime::SystemOps;
-use crate::slots::{discover_slots, select_rollback_slot, BootAssessment};
+use crate::slots::{discover_slots, select_rollback_slot};
+use crate::second_signature::{Refusal, keep_only_listed, signed_list};
 use crate::sysupdate::{run_sysupdate_with, set_boot_default_with, trigger_reboot_with};
 use crate::trial::watch;
 use crate::version::{json_escape, parse_os_release, ReleaseChannel};
 use std::io::Write;
 use std::path::Path;
 
-fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
+pub(crate) fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
     let raw = ops
         .read_file(Path::new("/usr/lib/os-release"))
         .unwrap_or_default();
@@ -33,17 +35,6 @@ fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
     (pretty, image_id, version)
 }
 
-fn assessment_str(a: &BootAssessment) -> String {
-    match a {
-        BootAssessment::Good => "good".to_string(),
-        BootAssessment::Pending {
-            tries_left,
-            tries_done,
-        } => format!("pending({tries_left} left, {tries_done} done)"),
-        BootAssessment::Failed { tries_done } => format!("failed({tries_done} tries)"),
-    }
-}
-
 pub(crate) fn print_help<W: Write>(w: &mut W) {
     let _ = writeln!(
         w,
@@ -57,72 +48,10 @@ Usage:\n  \
   beonux-upgrade recovery upgrade --source <file> --version <ver> [--sha256 <hex>] [--dry-run]\n  \
   beonux-upgrade verify [--json]\n  \
   beonux-upgrade health\n  \
+  beonux-upgrade note\n  \
   beonux-upgrade clean [--dry-run]",
         env!("CARGO_PKG_VERSION")
     );
-}
-
-pub(crate) fn run_status<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W) -> u8 {
-    let (pretty, image_id, version) = read_os_meta(ops);
-    let efi_dir = ops.efi_linux_dir();
-    let slots = discover_slots(&efi_dir);
-    let rec = inspect_recovery(&ops.recovery_paths());
-
-    if json {
-        let mut slots_json = String::from("[");
-        for (i, s) in slots.iter().enumerate() {
-            if i > 0 {
-                slots_json.push(',');
-            }
-            slots_json.push_str(&format!(
-                "{{\"filename\":\"{}\",\"image_id\":\"{}\",\"version\":\"{}\",\"state\":\"{}\"}}",
-                json_escape(&s.filename),
-                json_escape(&s.image_id),
-                json_escape(&s.version),
-                json_escape(&assessment_str(&s.assessment)),
-            ));
-        }
-        slots_json.push(']');
-        let rec_ver = rec
-            .version
-            .as_deref()
-            .map(|v| format!("\"{}\"", json_escape(v)))
-            .unwrap_or_else(|| "null".to_string());
-        let _ = writeln!(
-            stdout,
-            "{{\"pretty_name\":\"{}\",\"image_id\":\"{}\",\"image_version\":\"{}\",\"slots\":{},\"recovery\":{{\"present\":{},\"version\":{},\"checksum_valid\":{}}}}}",
-            json_escape(&pretty),
-            json_escape(&image_id),
-            json_escape(&version),
-            slots_json,
-            rec.present,
-            rec_ver,
-            rec.checksum_valid
-        );
-    } else {
-        let _ = writeln!(stdout, "=== beonux A/B Upgrade Status ===");
-        let _ = writeln!(stdout, "OS:               {pretty}");
-        let _ = writeln!(stdout, "Image ID:         {image_id}");
-        let _ = writeln!(stdout, "Running Version:  {version}");
-        let _ = writeln!(stdout, "Boot Slots:       {}", slots.len());
-        for s in &slots {
-            let _ = writeln!(
-                stdout,
-                "  - {} ({}, {})",
-                s.filename,
-                s.version,
-                assessment_str(&s.assessment)
-            );
-        }
-        let _ = writeln!(
-            stdout,
-            "Recovery UKI:     {} (version={}, checksum_valid={})",
-            if rec.present { "present" } else { "missing" },
-            rec.version.as_deref().unwrap_or("none"),
-            rec.checksum_valid
-        );
-    }
-    0
 }
 
 pub(crate) fn run_verify<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W) -> u8 {
@@ -154,7 +83,13 @@ pub(crate) fn run_health<W: Write, E: Write>(
     stdout: &mut W,
     stderr: &mut E,
 ) -> u8 {
-    match watch(ops) {
+    let outcome = watch(ops);
+    // The trial itself decides, also when the note cannot be written.
+    let (_, image_id, running) = read_os_meta(ops);
+    if let Err(err) = note_outcome(ops, &image_id, &running, outcome.as_ref().copied().map_err(String::as_str)) {
+        fail(stderr, "health", &format!("{NOT_NOTED}: {err}"));
+    }
+    match outcome {
         Ok(()) => {
             let _ = writeln!(stdout, "This system passed its trial and can be kept.");
             0
@@ -163,6 +98,15 @@ pub(crate) fn run_health<W: Write, E: Write>(
     }
 }
 
+/// Look for a version that was given up. Every start does this, as `health` runs in a trial only.
+pub(crate) fn run_note<E: Write>(ops: &dyn SystemOps, stderr: &mut E) -> u8 {
+    let (_, image_id, running) = read_os_meta(ops);
+    note_given_up(ops, &image_id, &running)
+        .map_or_else(|err| fail(stderr, "note", &format!("{NOT_NOTED}: {err}")), |()| 0)
+}
+
+const NOT_NOTED: &str = "the failed version could not be noted";
+
 /// Report a failed command and return its exit code.
 fn fail<E: Write>(stderr: &mut E, command: &str, err: &str) -> u8 {
     let _ = writeln!(stderr, "beonux-upgrade {command}: {err}");
@@ -170,7 +114,7 @@ fn fail<E: Write>(stderr: &mut E, command: &str, err: &str) -> u8 {
 }
 
 /// Print the output of a command that worked, if it said anything.
-fn print_output<W: Write>(stdout: &mut W, out: &str) {
+pub(crate) fn print_output<W: Write>(stdout: &mut W, out: &str) {
     if !out.is_empty() {
         let _ = writeln!(stdout, "{out}");
     }
@@ -184,6 +128,20 @@ fn reboot_if<E: Write>(ops: &dyn SystemOps, reboot: bool, dry_run: bool, stderr:
         Ok(_) => 0,
         Err(e) => fail(stderr, "reboot", &e),
     }
+}
+
+/// What a person reads about a version that is not offered again.
+pub(crate) fn sentence(failed: &FailedVersion) -> String {
+    format!(
+        "Version {} did not pass its trial on this computer ({}). It is not offered again.",
+        failed.version, failed.reason
+    )
+}
+
+/// The text of one field in the flat answer of systemd-sysupdate, or nothing.
+fn json_text<'a>(answer: &'a str, field: &str) -> &'a str {
+    let after = answer.split_once(&format!("\"{field}\":\"")).map_or("", |(_, rest)| rest);
+    after.split('"').next().unwrap_or_default()
 }
 
 pub(crate) fn run_check<W: Write, E: Write>(
@@ -208,7 +166,13 @@ pub(crate) fn run_check<W: Write, E: Write>(
             0
         }
         Ok(out) => {
-            print_output(stdout, &out);
+            let candidate = if json { json_text(&out, "available") } else { out.as_str() };
+            let running = read_os_meta(ops).2;
+            match refused_offer(ops, &running, candidate) {
+                Some(_) if json => print_output(stdout, "{\"available\":null}"),
+                Some(failed) => print_output(stdout, &sentence(&failed)),
+                None => print_output(stdout, &out),
+            }
             0
         }
         Err(err) => fail(stderr, "check", &err),
@@ -225,13 +189,31 @@ pub(crate) fn run_apply<W: Write, E: Write>(
 ) -> u8 {
     let mut args = vec!["update"];
     args.extend(version);
-    match run_sysupdate_with(ops, &args, dry_run) {
-        Ok(out) => {
-            print_output(stdout, &out);
-            reboot_if(ops, reboot, dry_run, stderr)
-        }
-        Err(err) => fail(stderr, "apply", &err),
+    // A dry run asks nobody and writes nothing, so it has nothing to check.
+    let list = match if dry_run { Ok(None) } else { signed_list(ops) } {
+        Ok(list) => list,
+        Err(why) => return refuse(stderr, &why),
+    };
+    if let Err(err) = run_sysupdate_with(ops, &args, dry_run).map(|out| print_output(stdout, &out)) {
+        return fail(stderr, "apply", &err);
     }
+    if let Some(list) = list {
+        let (_, image_id, running) = read_os_meta(ops);
+        if let Err(err) = keep_only_listed(ops, &image_id, &running, &list) {
+            return refuse(stderr, &Refusal::NotSigned(err));
+        }
+    }
+    reboot_if(ops, reboot, dry_run, stderr)
+}
+
+/// Say why the update is not installed: 3 for a signature that is not right, 4 for one that did not arrive.
+fn refuse<E: Write>(stderr: &mut E, refusal: &Refusal) -> u8 {
+    let (status, why) = match refusal {
+        Refusal::NotSigned(why) => (3, why),
+        Refusal::NotFetched(why) => (4, why),
+    };
+    fail(stderr, "apply", why);
+    status
 }
 
 pub(crate) fn run_rollback<W: Write, E: Write>(

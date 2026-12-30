@@ -69,6 +69,8 @@ pub enum Command {
     },
     /// Decide whether the system that just started may be kept.
     Health,
+    /// Write down a newer version that was started here and never approved.
+    Note,
     /// Variant of `beonux-upgrade` enum.
     Clean {
         /// Preview cleanup without deleting artifacts.
@@ -104,10 +106,8 @@ impl Command {
             "rollback" => parse_rollback(rest),
             "recovery" => parse_recovery(rest).map(Self::Recovery),
             "verify" => parse_flag("verify", "--json", rest).map(|json| Self::Verify { json }),
-            "health" => match rest.first() {
-                Some(other) => Err(format!("unknown flag for health: {other}")),
-                None => Ok(Self::Health),
-            },
+            "health" => alone("health", rest, Self::Health),
+            "note" => alone("note", rest, Self::Note),
             "clean" | "vacuum" => {
                 parse_flag("clean", "--dry-run", rest).map(|dry_run| Self::Clean { dry_run })
             }
@@ -115,6 +115,14 @@ impl Command {
             "-h" | "--help" | "help" => Ok(Self::Help),
             other => Err(format!("unknown command: {other}")),
         }
+    }
+}
+
+/// A command that takes no arguments.
+fn alone(cmd: &str, rest: &[String], command: Command) -> Result<Command, String> {
+    match rest.first() {
+        Some(other) => Err(format!("unknown flag for {cmd}: {other}")),
+        None => Ok(command),
     }
 }
 

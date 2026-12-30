@@ -82,7 +82,7 @@ make build
 ./target/release/beonux-upgrade status
 ```
 
-Read the image version, boot entry count and recovery status first. The command examines the current host. Missing image metadata appears as `unknown`. Use a Beonux guest to check a specific build.
+Read the image version, boot entry count and recovery status first. The command examines the current host. Without administrator rights it says that it may not look at the boot entries. Missing image metadata appears as `unknown`. Use a Beonux guest to check a specific build.
 
 ---
 
@@ -108,8 +108,8 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | [beonux-plymouth](https://github.com/beonux/beonux-plymouth) | The picture while the computer starts. | Desktop |
 | [beonux-common](https://github.com/beonux/beonux-common) | The code that the Beonux apps share. In preparation. | Apps |
 | [beonux-preview](https://github.com/beonux/beonux-preview) | Pictures and PDF files. In preparation. | Apps |
-| [beonux-video](https://github.com/beonux/beonux-video) | Videos. In preparation. | Apps |
-| [beonux-music](https://github.com/beonux/beonux-music) | Music. In preparation. | Apps |
+| [beonux-video](https://github.com/beonux/beonux-video) | Video Player. In preparation. | Apps |
+| [beonux-music](https://github.com/beonux/beonux-music) | Audio Player. In preparation. | Apps |
 | [beonux-qr](https://github.com/beonux/beonux-qr) | QR codes, as a Rust library. | System |
 | [beonux-passkey](https://github.com/beonux/beonux-passkey) | Passkeys kept on the computer. In preparation. | System |
 | [beonux-decisions](https://github.com/beonux/beonux-decisions) | The rules for updates and for going back, with their proofs. | System |
@@ -159,6 +159,14 @@ See [how to measure it](docs/BENCHMARKS.md).
 The boot entry starts with three tries. The upgrade utility requires a check for failed units and a check for listening sockets outside loopback. It reports dm-verity, the greeter and the firewall separately as advisory checks. The aim is to keep a working entry available if a new boot cannot pass these checks.
 
 Those tests cannot tell whether the screen works or whether you can sign in. Before calling a build recoverable, check the previous entry, force a failed trial in a disposable VM and verify that the next successful boot returns to your files.
+
+### A version that failed is not offered again
+
+When a new version does not pass its trial, the computer returns to the one before it. `health` writes which version it was and what kept it from passing to `/var/lib/beonux/failed-version`, or `note` does at the next start, if the new version stopped too early. `check` then leaves that version out, `status` and `beonux-update` name it, and the version after it is offered as usual. To try the same version once more, name it: `beonux-upgrade apply --version 0.0.2`. The note goes away when that version passes.
+
+### Two signatures on an update
+
+`apply` installs an update only when two signatures on its list of files are right: the OpenPGP one, which systemd-sysupdate checks, and one with ML-DSA-65 (FIPS 204), which a quantum computer cannot forge. The public key for the second one is `/usr/share/beonux/keys/update-key.pem`, or `/etc/beonux/update-key.pem` if you put another one there. With a wrong second signature nothing is installed, and `apply` ends with status 3. If the signature cannot be fetched, nothing is installed either, and the status is 4. An image without such a key, such as a development build, checks the first signature only.
 
 ### Know what the command did
 

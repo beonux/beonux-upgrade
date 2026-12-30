@@ -1,0 +1,13 @@
+[Unit]
+Description=Note a version of Beonux that did not start well
+# beonux-health.service runs in a trial only. This runs at every start, for a
+# version that stopped before it could write anything itself.
+RequiresMountsFor=/efi /var/lib/beonux
+
+[Service]
+Type=oneshot
+# A note that cannot be written is no reason to give a version up.
+ExecStart=-/usr/bin/beonux-upgrade note
+
+[Install]
+WantedBy=multi-user.target

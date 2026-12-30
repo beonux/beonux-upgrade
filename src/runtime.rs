@@ -30,6 +30,8 @@ pub trait SystemOps {
     fn wait_one_second(&self);
     /// Directory containing `systemd-boot` Unified Kernel Images.
     fn efi_linux_dir(&self) -> PathBuf;
+    /// The note about the version that failed its trial here (see [`crate::failed`]).
+    fn failed_version_file(&self) -> PathBuf;
     /// Paths describing the local recovery partition.
     fn recovery_paths(&self) -> RecoveryPaths;
 }
@@ -65,6 +67,10 @@ impl SystemOps for HostOps {
 
     fn efi_linux_dir(&self) -> PathBuf {
         PathBuf::from("/efi/EFI/Linux")
+    }
+
+    fn failed_version_file(&self) -> PathBuf {
+        PathBuf::from("/var/lib/beonux/failed-version")
     }
 
     fn recovery_paths(&self) -> RecoveryPaths {

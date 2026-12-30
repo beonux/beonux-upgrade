@@ -9,13 +9,17 @@ from pathlib import Path
 WRAPPER = Path(__file__).resolve().parents[1] / "bin/beonux-update"
 
 
-def window(language, *words, typed=""):
-    """Everything the window shows, with a made-up version."""
+def window(language, *words, typed="", failed=""):
+    """Everything the window shows, with a made-up version and a note about a failed one."""
     with tempfile.NamedTemporaryFile("w", suffix="-release") as release:
         release.write('VERSION="0.0.1"\n')
         release.flush()
-        env = {**os.environ, "LC_ALL": language, "BEONUX_OS_RELEASE": release.name, "BEONUX_NO_SUDO": "1"}
+        note = Path(release.name + "-failed")
+        note.write_text(failed, encoding="utf-8")
+        env = {**os.environ, "LC_ALL": language, "BEONUX_OS_RELEASE": release.name, "BEONUX_NO_SUDO": "1",
+               "BEONUX_FAILED_VERSION": str(note)}
         found = subprocess.run(["bash", WRAPPER, *words], env=env, input=typed, capture_output=True, text=True, check=False)
+        note.unlink()
     return found.stdout + found.stderr
 
 
@@ -30,6 +34,13 @@ class TestUpdateWords(unittest.TestCase):
         for line in ("=== Software Update ===", "This computer runs Beonux 0.0.1.", "4. Close", "Type a number from 1 to 5."):
             self.assertIn(line, english)
             self.assertNotIn(line, french)
+
+    def test_a_person_reads_which_version_did_not_start_well(self):
+        """A damaged or empty note says nothing."""
+        for language, words in (("en_GB.UTF-8", "Version 0.0.2 did not start well"), ("fr_FR.UTF-8", "La version 0.0.2 n’a pas")):
+            self.assertIn(words, window(language, failed="0.0.2\nfailed services: a.service\n"))
+        for damaged in ("", "\n0.0.2\n", "$(id)\n"):
+            self.assertNotIn("did not start well", window("en_GB.UTF-8", failed=damaged), damaged)
 
     def test_every_text_has_a_french_one(self):
         """Also those that a test cannot bring about. A place for a name stays in both."""
