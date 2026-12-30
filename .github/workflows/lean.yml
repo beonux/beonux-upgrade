@@ -2,7 +2,7 @@ name: Lean 4 — Formal Verification
 
 on:
   push:
-    branches: [main]
+    branches: [main, "night/*"]
   pull_request:
 
 permissions:
