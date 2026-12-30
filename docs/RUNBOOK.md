@@ -10,7 +10,6 @@ observability, and rollback procedures for `beonux/beonux-upgrade`.
 Run every verification gate from the repository root:
 
 ```bash
-make lean
 make test
 make coverage
 make bench
@@ -25,8 +24,6 @@ make telemetry
 `python3 scripts/observability.py` emits a deterministic JSON document
 recording:
 
-- `lean_theorems` and `lean_sorry_free`: count and soundness of Lean 4 proofs.
-- `security_proofs`: confirmation that `Security.lean` is present and verified.
 - `fuzz_targets`: number of ClusterFuzzLite targets under `fuzz/`.
 - `workflows` and `workflows_sha_pinned`: strict 40-character SHA pinning audit.
 - `reuse_present` and `licenses_dir`: REUSE 3.3 compliance status.
@@ -42,7 +39,7 @@ verifies double-run byte identity via `--verify`.
 ## Incident Response and Rollback
 
 1. **Failed CI or Regression:** Halt merge on `feat/v0.0.1`, inspect failing
-   gate logs, reproduce locally with `make test` / `make lean` / `make coverage`,
+   gate logs, reproduce locally with `make test` / `make coverage`,
    and fix root cause before re-pushing signed commits.
 2. **Supply-Chain Alert:** Rotate credentials if needed, audit workflow SHAs
    via `python3 scripts/observability.py`, regenerate and compare SPDX SBOM

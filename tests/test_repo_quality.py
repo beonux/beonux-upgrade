@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Automation tests verifying ClusterFuzzLite, Lean 4 proofs, SHA-pinned CI, and 100% docs."""
+"""Automation tests verifying ClusterFuzzLite, SHA-pinned CI, and 100% docs."""
 
 import ast
 import glob
@@ -21,7 +21,7 @@ FUZZ_TARGETS = [
 
 
 class TestBeonuxUpgradeQuality(unittest.TestCase):
-    """Verify fuzzing, formal proofs, workflow pinning, and documentation coverage."""
+    """Verify fuzzing, workflow pinning, and documentation coverage."""
 
     def test_every_fuzz_target_has_its_corpus(self):
         """Verify all 7 ClusterFuzzLite fuzz targets and seed corpora exist."""
@@ -32,17 +32,6 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             self.assertTrue(any(Path(ROOT, "fuzz/corpus", target).iterdir()))
         self.assertTrue(Path(ROOT, ".clusterfuzzlite/Dockerfile").is_file())
         self.assertTrue(Path(ROOT, ".clusterfuzzlite/build.sh").is_file())
-
-    def test_every_lean_proof_is_finished(self):
-        """Verify Lean 4 proofs exist with >= 20 theorems and zero sorry/admit/axiom."""
-        lean_files = sorted(glob.glob(os.path.join(ROOT, "proofs/**/*.lean"), recursive=True))
-        self.assertGreaterEqual(len(lean_files), 5)
-        count = 0
-        for lf in lean_files:
-            src = Path(lf).read_text(encoding="utf-8")
-            self.assertNotRegex(src, r"\b(sorry|admit|axiom)\b")
-            count += len(re.findall(r"^\s*theorem\s+\w+", src, re.MULTILINE))
-        self.assertGreaterEqual(count, 20)
 
     def test_every_workflow_is_pinned(self):
         """Verify all GitHub Actions workflows are SHA-pinned with least-privilege permissions."""

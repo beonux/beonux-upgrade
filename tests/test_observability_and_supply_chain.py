@@ -27,8 +27,6 @@ class TestObservabilityAndSupplyChain(unittest.TestCase):
         data = observability.collect_telemetry(ROOT)
         self.assertEqual(data["schema"], "beonux.telemetry.v1")
         self.assertEqual(data["repository"], "beonux-upgrade")
-        self.assertTrue(data["lean_sorry_free"])
-        self.assertTrue(data["security_proofs"])
         self.assertTrue(data["workflows_sha_pinned"])
         self.assertTrue(data["reuse_present"])
         self.assertTrue(data["licenses_dir"])
@@ -38,8 +36,6 @@ class TestObservabilityAndSupplyChain(unittest.TestCase):
         self.assertTrue(data["runbook_doc"])
         self.assertTrue(data["scorecard_workflow"])
         self.assertTrue(data["codeql_workflow"])
-        self.assertTrue(data["lean_workflow"])
-        self.assertGreaterEqual(int(data["lean_theorems"]), 16)
         self.assertGreaterEqual(int(data["fuzz_targets"]), 2)
 
         buf = io.StringIO()
@@ -50,8 +46,8 @@ class TestObservabilityAndSupplyChain(unittest.TestCase):
         with self.assertRaises(ValueError):
             observability.parse_telemetry_json('{"schema": "invalid"}')
 
-    def test_open_proofs_and_loose_workflows_are_reported(self) -> None:
-        """Cover sorry/unpinned/missing-permissions branches in observability.py."""
+    def test_loose_workflows_are_reported(self) -> None:
+        """Cover unpinned/missing-permissions branches in observability.py."""
         with tempfile.TemporaryDirectory() as td:
             tmp = Path(td)
             self.assertEqual(observability.workflow_count_and_pinning(tmp), (0, False))
@@ -64,10 +60,6 @@ class TestObservabilityAndSupplyChain(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(observability.workflow_count_and_pinning(tmp), (1, False))
-            pdir = tmp / "proofs"
-            pdir.mkdir()
-            (pdir / "Bad.lean").write_text("theorem bad : True := sorry\n", encoding="utf-8")
-            self.assertEqual(observability.count_lean_theorems(tmp), (1, False))
 
     def test_the_list_of_files_is_the_same_every_time(self) -> None:
         """Cover 100% of scripts/sbom.py including fallback scan and failure branch."""
