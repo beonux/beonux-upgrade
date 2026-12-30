@@ -54,8 +54,14 @@ pub fn compare_versions(a: &str, b: &str) -> Result<Ordering, String> {
     // Core CI qualifies successive 0.0.1-dev.N builds before promoting 0.0.1.
     fn build_version(s: &str) -> Result<(&str, Option<u64>), String> {
         match s.split_once("-dev.") {
-            Some((base, build)) => Ok((base, Some(build.parse::<u64>()
-                .map_err(|_| format!("invalid development build: {build}"))?))),
+            Some((base, build)) => Ok((
+                base,
+                Some(
+                    build
+                        .parse::<u64>()
+                        .map_err(|_| format!("invalid development build: {build}"))?,
+                ),
+            )),
             None => Ok((s, None)),
         }
     }
@@ -155,7 +161,15 @@ mod tests {
 
     #[test]
     fn ranks_agree_with_the_order_of_versions() {
-        let ordered = ["0.0.1-dev.1", "0.0.1-dev.51", "0.0.1", "0.0.2-dev.1", "0.0.999", "0.1.0", "1.0.0"];
+        let ordered = [
+            "0.0.1-dev.1",
+            "0.0.1-dev.51",
+            "0.0.1",
+            "0.0.2-dev.1",
+            "0.0.999",
+            "0.1.0",
+            "1.0.0",
+        ];
         for a in ordered {
             for b in ordered {
                 let ranks = version_rank_of(a).cmp(&version_rank_of(b));
@@ -166,7 +180,16 @@ mod tests {
 
     #[test]
     fn unusable_versions_have_no_rank() {
-        for bad in ["", "1", "0.1", "0.0.0.1", "a.b.c", "0.0.4294967296", "0.0.1-dev.x", "0.0.1-dev.4294967295"] {
+        for bad in [
+            "",
+            "1",
+            "0.1",
+            "0.0.0.1",
+            "a.b.c",
+            "0.0.4294967296",
+            "0.0.1-dev.x",
+            "0.0.1-dev.4294967295",
+        ] {
             assert_eq!(version_rank_of(bad), None, "{bad}");
         }
     }

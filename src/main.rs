@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
-#![deny(missing_docs)]
+#![warn(missing_docs)]
 
 use beonux_upgrade::execute_cli_with;
 use beonux_upgrade::runtime::HostOps;

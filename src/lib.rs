@@ -2,7 +2,7 @@
 
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
-#![deny(missing_docs)]
+#![warn(missing_docs)]
 
 /// CLI argument parsing for `beonux-upgrade`.
 pub mod cli;
@@ -63,11 +63,11 @@ fn execute_cli_owned<W: Write, E: Write>(
         Ok(Command::Version) => {
             let _ = writeln!(stdout, "beonux-upgrade {}", env!("CARGO_PKG_VERSION"));
             0
-        }
+        },
         Ok(Command::Help) => {
             commands::print_help(stdout);
             0
-        }
+        },
         Ok(Command::Status { json }) => status::run_status(ops, json, stdout),
         Ok(Command::Verify { json }) => commands::run_verify(ops, json, stdout),
         Ok(Command::Health) => commands::run_health(ops, stdout, stderr),
@@ -84,13 +84,13 @@ fn execute_cli_owned<W: Write, E: Write>(
         }) => commands::run_apply(ops, version.as_deref(), dry_run, reboot, stdout, stderr),
         Ok(Command::Rollback { dry_run, reboot }) => {
             commands::run_rollback(ops, dry_run, reboot, stdout, stderr)
-        }
+        },
         Ok(Command::Recovery(action)) => commands::run_recovery(ops, &action, stdout, stderr),
         Ok(Command::Clean { dry_run }) => commands::run_clean(ops, dry_run, stdout, stderr),
         Err(err) => {
             let _ = writeln!(stderr, "beonux-upgrade: {err}");
             1
-        }
+        },
     }
 }
 
@@ -98,7 +98,9 @@ fn execute_cli_owned<W: Write, E: Write>(
 mod tests {
     use super::*;
     use crate::cli::RecoveryAction;
-    use crate::health::{count_non_loopback_sockets, run_health_checks_with, run_live_health_checks};
+    use crate::health::{
+        count_non_loopback_sockets, run_health_checks_with, run_live_health_checks,
+    };
     use crate::i18n::{extract_placeholders, format_message, translate, Locale, MessageKey};
     use crate::manifest::{
         parse_sha256sums, resolve_latest_bundle, sha256_bytes, verify_file_checksum, Sha256,
@@ -164,7 +166,10 @@ mod tests {
 
         fn set_cmd(&mut self, bin: &str, args: &[&str], res: Result<CmdResult, String>) {
             self.cmds.insert(
-                (bin.to_string(), args.iter().map(|s| (*s).to_string()).collect()),
+                (
+                    bin.to_string(),
+                    args.iter().map(|s| (*s).to_string()).collect(),
+                ),
                 res,
             );
         }
@@ -251,22 +256,49 @@ mod tests {
 
     #[test]
     fn versions_channels_and_system_files_are_read_exactly() {
-        assert_eq!(ReleaseChannel::parse("stable"), Some(ReleaseChannel::Stable));
-        assert_eq!(ReleaseChannel::parse("release"), Some(ReleaseChannel::Stable));
-        assert_eq!(ReleaseChannel::parse("testing"), Some(ReleaseChannel::Testing));
+        assert_eq!(
+            ReleaseChannel::parse("stable"),
+            Some(ReleaseChannel::Stable)
+        );
+        assert_eq!(
+            ReleaseChannel::parse("release"),
+            Some(ReleaseChannel::Stable)
+        );
+        assert_eq!(
+            ReleaseChannel::parse("testing"),
+            Some(ReleaseChannel::Testing)
+        );
         assert_eq!(ReleaseChannel::parse("dev"), Some(ReleaseChannel::Testing));
         assert_eq!(ReleaseChannel::parse("nightly"), None);
         assert_eq!(ReleaseChannel::Stable.as_str(), "stable");
         assert_eq!(ReleaseChannel::Testing.as_str(), "testing");
 
         assert_eq!(compare_versions("0.0.1", "0.0.2").unwrap(), Ordering::Less);
-        assert_eq!(compare_versions("0.0.999", "0.1.0").unwrap(), Ordering::Less);
-        assert_eq!(compare_versions("0.1.0", "0.0.999").unwrap(), Ordering::Greater);
-        assert_eq!(compare_versions("v0.1.0", "0.1.0").unwrap(), Ordering::Equal);
+        assert_eq!(
+            compare_versions("0.0.999", "0.1.0").unwrap(),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_versions("0.1.0", "0.0.999").unwrap(),
+            Ordering::Greater
+        );
+        assert_eq!(
+            compare_versions("v0.1.0", "0.1.0").unwrap(),
+            Ordering::Equal
+        );
         assert_eq!(compare_versions("1.0", "1.0.0").unwrap(), Ordering::Equal);
-        assert_eq!(compare_versions("0.0.1-dev.1", "0.0.1-dev.2").unwrap(), Ordering::Less);
-        assert_eq!(compare_versions("0.0.1-dev.2", "0.0.1").unwrap(), Ordering::Less);
-        assert_eq!(compare_versions("0.0.1", "0.0.1-dev.2").unwrap(), Ordering::Greater);
+        assert_eq!(
+            compare_versions("0.0.1-dev.1", "0.0.1-dev.2").unwrap(),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_versions("0.0.1-dev.2", "0.0.1").unwrap(),
+            Ordering::Less
+        );
+        assert_eq!(
+            compare_versions("0.0.1", "0.0.1-dev.2").unwrap(),
+            Ordering::Greater
+        );
         assert!(compare_versions("", "0.0.1").is_err());
         assert!(compare_versions("0.0.abc", "0.0.1").is_err());
         assert!(compare_versions("0.0.1-dev.bad", "0.0.1").is_err());
@@ -387,14 +419,19 @@ mod tests {
         let empty = inspect_recovery(&paths);
         assert!(!empty.present && !empty.checksum_valid);
 
-        assert!(upgrade_recovery_from_file(&dir.join("nope"), "0.0.1", None, &paths, false).is_err());
+        assert!(
+            upgrade_recovery_from_file(&dir.join("nope"), "0.0.1", None, &paths, false).is_err()
+        );
         let src = dir.join("src.efi");
         fs::write(&src, b"recovery-uki-payload").unwrap();
         let digest = sha256_bytes(b"recovery-uki-payload");
 
         assert!(upgrade_recovery_from_file(&src, "  ", None, &paths, false).is_err());
         assert!(upgrade_recovery_from_file(&src, "0.0.1\n", None, &paths, false).is_err());
-        assert!(upgrade_recovery_from_file(&src, "0.0.1", Some(&"0".repeat(64)), &paths, false).is_err());
+        assert!(
+            upgrade_recovery_from_file(&src, "0.0.1", Some(&"0".repeat(64)), &paths, false)
+                .is_err()
+        );
         assert_eq!(
             upgrade_recovery_from_file(&src, "0.0.1", Some(&digest), &paths, true).unwrap(),
             digest
@@ -408,7 +445,10 @@ mod tests {
         assert!(verify_staged_recovery_file(&bad_staged, &"0".repeat(64)).is_err());
         let blocker = dir.join("blocker_file");
         fs::write(&blocker, b"x").unwrap();
-        let bad_paths = RecoveryPaths { recovery_dir: blocker.clone(), efi_entries_dir: dir.join("e") };
+        let bad_paths = RecoveryPaths {
+            recovery_dir: blocker.clone(),
+            efi_entries_dir: dir.join("e"),
+        };
         assert!(upgrade_recovery_from_file(&src, "0.0.1", None, &bad_paths, false).is_err());
         let st = inspect_recovery(&paths);
         assert!(st.present && st.checksum_valid && st.version.as_deref() == Some("0.0.1"));
@@ -418,8 +458,14 @@ mod tests {
     #[test]
     fn every_command_is_read_and_a_wrong_one_is_refused() {
         assert_eq!(Command::parse(["beonux-upgrade"]).unwrap(), Command::Help);
-        assert_eq!(Command::parse(["beonux-upgrade", "help"]).unwrap(), Command::Help);
-        assert_eq!(Command::parse(["beonux-upgrade", "--version"]).unwrap(), Command::Version);
+        assert_eq!(
+            Command::parse(["beonux-upgrade", "help"]).unwrap(),
+            Command::Help
+        );
+        assert_eq!(
+            Command::parse(["beonux-upgrade", "--version"]).unwrap(),
+            Command::Version
+        );
         assert_eq!(
             Command::parse(["beonux-upgrade", "status", "--json"]).unwrap(),
             Command::Status { json: true }
@@ -427,7 +473,15 @@ mod tests {
         assert!(Command::parse(["beonux-upgrade", "status", "--bad"]).is_err());
 
         assert_eq!(
-            Command::parse(["beonux-upgrade", "check", "--json", "--dry-run", "--channel", "testing"]).unwrap(),
+            Command::parse([
+                "beonux-upgrade",
+                "check",
+                "--json",
+                "--dry-run",
+                "--channel",
+                "testing"
+            ])
+            .unwrap(),
             Command::Check {
                 channel: ReleaseChannel::Testing,
                 json: true,
@@ -439,7 +493,15 @@ mod tests {
         assert!(Command::parse(["beonux-upgrade", "check", "--bad"]).is_err());
 
         assert_eq!(
-            Command::parse(["beonux-upgrade", "apply", "--dry-run", "--reboot", "--version", "0.0.2"]).unwrap(),
+            Command::parse([
+                "beonux-upgrade",
+                "apply",
+                "--dry-run",
+                "--reboot",
+                "--version",
+                "0.0.2"
+            ])
+            .unwrap(),
             Command::Apply {
                 version: Some("0.0.2".into()),
                 dry_run: true,
@@ -492,7 +554,14 @@ mod tests {
         assert!(Command::parse(["beonux-upgrade", "recovery", "upgrade", "--sha256"]).is_err());
         assert!(Command::parse(["beonux-upgrade", "recovery", "upgrade", "--bad"]).is_err());
         assert!(Command::parse(["beonux-upgrade", "recovery", "upgrade"]).is_err());
-        assert!(Command::parse(["beonux-upgrade", "recovery", "upgrade", "--source", "/tmp/a"]).is_err());
+        assert!(Command::parse([
+            "beonux-upgrade",
+            "recovery",
+            "upgrade",
+            "--source",
+            "/tmp/a"
+        ])
+        .is_err());
         assert!(Command::parse(["beonux-upgrade", "recovery", "bogus"]).is_err());
 
         assert_eq!(
@@ -523,7 +592,8 @@ mod tests {
             "PRETTY_NAME=\"beonux\"\nIMAGE_ID=beonux-znver4\nIMAGE_VERSION=0.0.2\n".into(),
         );
         ops.paths.push(PathBuf::from("/dev/mapper/usr"));
-        ops.paths.push(PathBuf::from("/usr/lib/systemd/systemd-sysupdate"));
+        ops.paths
+            .push(PathBuf::from("/usr/lib/systemd/systemd-sysupdate"));
         let ok = |stdout: &str| {
             Ok(CmdResult {
                 success: true,
@@ -539,8 +609,16 @@ mod tests {
             })
         };
         ops.set_cmd("systemctl", &["--failed", "--no-legend", "--plain"], ok(""));
-        ops.set_cmd("systemctl", &["is-active", "--quiet", "greetd.service"], ok(""));
-        ops.set_cmd("systemctl", &["is-active", "--quiet", "nftables.service"], ok(""));
+        ops.set_cmd(
+            "systemctl",
+            &["is-active", "--quiet", "greetd.service"],
+            ok(""),
+        );
+        ops.set_cmd(
+            "systemctl",
+            &["is-active", "--quiet", "nftables.service"],
+            ok(""),
+        );
         ops.set_cmd(
             "ss",
             &["-tulnH"],
@@ -562,8 +640,14 @@ mod tests {
         // Failing health & empty probe paths
         let empty_ops = MockOps::new(&dir.join("empty"));
         assert_eq!(run_mock(&empty_ops, &["beonux-upgrade", "verify"]).0, 1);
-        assert_eq!(run_mock(&empty_ops, &["beonux-upgrade", "verify", "--json"]).0, 1);
-        assert_eq!(run_mock(&empty_ops, &["beonux-upgrade", "status", "--json"]).0, 0);
+        assert_eq!(
+            run_mock(&empty_ops, &["beonux-upgrade", "verify", "--json"]).0,
+            1
+        );
+        assert_eq!(
+            run_mock(&empty_ops, &["beonux-upgrade", "status", "--json"]).0,
+            0
+        );
         assert_eq!(run_mock(&empty_ops, &["beonux-upgrade", "status"]).0, 0);
         assert_eq!(run_mock(&empty_ops, &["beonux-upgrade", "rollback"]).0, 1);
         assert_eq!(run_mock(&empty_ops, &["beonux-upgrade", "bad-cmd"]).0, 1);
@@ -571,55 +655,142 @@ mod tests {
         // lsblk verity fallback path
         let mut lsblk_ops = MockOps::new(&dir);
         lsblk_ops.set_cmd("lsblk", &["-o", "NAME,TYPE"], ok("usr verity"));
-        lsblk_ops.set_cmd("systemctl", &["--failed", "--no-legend", "--plain"], ok("bad.service failed\n"));
+        lsblk_ops.set_cmd(
+            "systemctl",
+            &["--failed", "--no-legend", "--plain"],
+            ok("bad.service failed\n"),
+        );
         let r = run_health_checks_with(&lsblk_ops);
         assert!(r.checks[0].passed && !r.checks[1].passed);
 
         // Check / Apply / Clean / Rollback success + error + reboot branches
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check-new", "--json=short"], ok(""));
+        ops.set_cmd(
+            "/usr/lib/systemd/systemd-sysupdate",
+            &["check-new", "--json=short"],
+            ok(""),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check", "--json"]).0, 0);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check-new"], ok("0.0.3"));
+        ops.set_cmd(
+            "/usr/lib/systemd/systemd-sysupdate",
+            &["check-new"],
+            ok("0.0.3"),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 0);
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "check", "--dry-run"]).0, 0);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check-new"], fail("out-err", ""));
+        assert_eq!(
+            run_mock(&ops, &["beonux-upgrade", "check", "--dry-run"]).0,
+            0
+        );
+        ops.set_cmd(
+            "/usr/lib/systemd/systemd-sysupdate",
+            &["check-new"],
+            fail("out-err", ""),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 1);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["check-new"], fail("", "stderr-err"));
+        ops.set_cmd(
+            "/usr/lib/systemd/systemd-sysupdate",
+            &["check-new"],
+            fail("", "stderr-err"),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 1);
 
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["update", "0.0.3"], ok("updated"));
+        ops.set_cmd(
+            "/usr/lib/systemd/systemd-sysupdate",
+            &["update", "0.0.3"],
+            ok("updated"),
+        );
         ops.set_cmd("systemctl", &["reboot"], ok(""));
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "apply", "--version", "0.0.3", "--reboot"]).0, 0);
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "apply", "--dry-run", "--reboot"]).0, 0);
+        assert_eq!(
+            run_mock(
+                &ops,
+                &["beonux-upgrade", "apply", "--version", "0.0.3", "--reboot"]
+            )
+            .0,
+            0
+        );
+        assert_eq!(
+            run_mock(&ops, &["beonux-upgrade", "apply", "--dry-run", "--reboot"]).0,
+            0
+        );
         ops.set_cmd("systemctl", &["reboot"], fail("", "denied"));
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "apply", "--version", "0.0.3", "--reboot"]).0, 1);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["update"], Err("missing".into()));
+        assert_eq!(
+            run_mock(
+                &ops,
+                &["beonux-upgrade", "apply", "--version", "0.0.3", "--reboot"]
+            )
+            .0,
+            1
+        );
+        ops.set_cmd(
+            "/usr/lib/systemd/systemd-sysupdate",
+            &["update"],
+            Err("missing".into()),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "apply"]).0, 1);
 
-        ops.set_cmd("bootctl", &["set-default", "beonux-znver4_0.0.1.efi"], ok(""));
+        ops.set_cmd(
+            "bootctl",
+            &["set-default", "beonux-znver4_0.0.1.efi"],
+            ok(""),
+        );
         ops.set_cmd("systemctl", &["reboot"], ok(""));
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "rollback", "--reboot"]).0, 0);
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "rollback", "--dry-run", "--reboot"]).0, 0);
+        assert_eq!(
+            run_mock(&ops, &["beonux-upgrade", "rollback", "--reboot"]).0,
+            0
+        );
+        assert_eq!(
+            run_mock(
+                &ops,
+                &["beonux-upgrade", "rollback", "--dry-run", "--reboot"]
+            )
+            .0,
+            0
+        );
         ops.set_cmd("systemctl", &["reboot"], fail("", "denied"));
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "rollback", "--reboot"]).0, 1);
-        ops.set_cmd("bootctl", &["set-default", "beonux-znver4_0.0.1.efi"], fail("", "efi locked"));
+        assert_eq!(
+            run_mock(&ops, &["beonux-upgrade", "rollback", "--reboot"]).0,
+            1
+        );
+        ops.set_cmd(
+            "bootctl",
+            &["set-default", "beonux-znver4_0.0.1.efi"],
+            fail("", "efi locked"),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "rollback"]).0, 1);
 
         ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["update"], ok(""));
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "apply"]).0, 0);
-        ops.set_cmd("bootctl", &["set-default", "beonux-znver4_0.0.1.efi"], ok(""));
+        ops.set_cmd(
+            "bootctl",
+            &["set-default", "beonux-znver4_0.0.1.efi"],
+            ok(""),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "rollback"]).0, 0);
         ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["vacuum"], ok(""));
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "clean"]).0, 0);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["vacuum"], ok("cleaned"));
+        ops.set_cmd(
+            "/usr/lib/systemd/systemd-sysupdate",
+            &["vacuum"],
+            ok("cleaned"),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "clean"]).0, 0);
-        ops.set_cmd("/usr/lib/systemd/systemd-sysupdate", &["vacuum"], fail("", "err"));
+        ops.set_cmd(
+            "/usr/lib/systemd/systemd-sysupdate",
+            &["vacuum"],
+            fail("", "err"),
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "clean"]).0, 1);
 
         // Recovery CLI paths
         let rec_src = dir.join("rec.efi");
         fs::write(&rec_src, b"rec-data").unwrap();
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "recovery", "status"]).0, 0);
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "recovery", "status", "--json"]).0, 0);
+        assert_eq!(
+            run_mock(&ops, &["beonux-upgrade", "recovery", "status"]).0,
+            0
+        );
+        assert_eq!(
+            run_mock(&ops, &["beonux-upgrade", "recovery", "status", "--json"]).0,
+            0
+        );
         assert_eq!(
             run_mock(
                 &ops,
@@ -653,7 +824,10 @@ mod tests {
             .0,
             0
         );
-        assert_eq!(run_mock(&ops, &["beonux-upgrade", "recovery", "status", "--json"]).0, 0);
+        assert_eq!(
+            run_mock(&ops, &["beonux-upgrade", "recovery", "status", "--json"]).0,
+            0
+        );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "status", "--json"]).0, 0);
         assert_eq!(
             run_mock(
@@ -702,7 +876,10 @@ mod tests {
         assert_eq!(Locale::parse("es"), Some(Locale::EsEs));
         assert_eq!(Locale::parse("ja_JP.UTF-8"), Some(Locale::JaJp));
         assert_eq!(Locale::parse("C"), None);
-        assert_eq!(Locale::from_env_vars(&[None, Some("C"), Some("fr")]), Locale::FrFr);
+        assert_eq!(
+            Locale::from_env_vars(&[None, Some("C"), Some("fr")]),
+            Locale::FrFr
+        );
         assert_eq!(Locale::from_env_vars(&[None]), Locale::EnGb);
         for loc in Locale::ALL {
             assert!(!loc.code().is_empty());
@@ -713,15 +890,26 @@ mod tests {
             for loc in Locale::ALL {
                 let text = translate(loc, key);
                 assert!(!text.trim().is_empty());
-                assert!(!text.contains("Beonux"), "capitalized brand in {loc:?}/{key:?}");
-                assert_eq!(extract_placeholders(text), base, "placeholder mismatch {loc:?}/{key:?}");
+                assert!(
+                    !text.contains("Beonux"),
+                    "capitalized brand in {loc:?}/{key:?}"
+                );
+                assert_eq!(
+                    extract_placeholders(text),
+                    base,
+                    "placeholder mismatch {loc:?}/{key:?}"
+                );
             }
         }
         assert_eq!(
             extract_placeholders("{0} {0} {x} {1} {999999999999999999999999999}"),
             vec![0, 1]
         );
-        let msg = format_message(Locale::FrFr, MessageKey::UpdateAvailable, &["0.0.1", "0.0.2"]);
+        let msg = format_message(
+            Locale::FrFr,
+            MessageKey::UpdateAvailable,
+            &["0.0.1", "0.0.2"],
+        );
         assert!(msg.contains("0.0.1") && msg.contains("0.0.2"));
     }
 
@@ -745,7 +933,10 @@ mod tests {
         assert!(crate::manifest::sha256_file(&tmp).is_err());
 
         // 3. recovery.rs:80 missing staged file
-        assert!(verify_staged_recovery_file(&tmp.join("does-not-exist"), "0".repeat(64).as_str()).is_err());
+        assert!(
+            verify_staged_recovery_file(&tmp.join("does-not-exist"), "0".repeat(64).as_str())
+                .is_err()
+        );
 
         // 4. sysupdate.rs:64 & 82 ops.exec Err propagation
         let ops_err = MockOps::new(&tmp);

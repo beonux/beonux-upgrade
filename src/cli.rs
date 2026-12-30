@@ -55,7 +55,8 @@ pub enum Command {
         reboot: bool,
     },
     /// Variant of `beonux-upgrade` enum.
-    Rollback { /// Preview actions without modifying the system.
+    Rollback {
+        /// Preview actions without modifying the system.
         dry_run: bool,
         /// Trigger reboot after rollback.
         reboot: bool,
@@ -110,7 +111,7 @@ impl Command {
             "note" => alone("note", rest, Self::Note),
             "clean" | "vacuum" => {
                 parse_flag("clean", "--dry-run", rest).map(|dry_run| Self::Clean { dry_run })
-            }
+            },
             "-V" | "--version" | "version" => Ok(Self::Version),
             "-h" | "--help" | "help" => Ok(Self::Help),
             other => Err(format!("unknown command: {other}")),
@@ -150,9 +151,9 @@ fn parse_check(rest: &[String]) -> Result<Command, String> {
             "--dry-run" => dry_run = true,
             "--channel" => {
                 let val = value(&mut args, "--channel requires a value")?;
-                channel = ReleaseChannel::parse(&val)
-                    .ok_or_else(|| format!("unknown channel: {val}"))?;
-            }
+                channel =
+                    ReleaseChannel::parse(&val).ok_or_else(|| format!("unknown channel: {val}"))?;
+            },
             other => return Err(format!("unknown flag for check: {other}")),
         }
     }
@@ -204,7 +205,7 @@ fn parse_recovery(rest: &[String]) -> Result<RecoveryAction, String> {
         "status" | "check" => {
             let json = rest[1..].iter().any(|a| a == "--json");
             Ok(RecoveryAction::Status { json })
-        }
+        },
         "upgrade" => parse_recovery_upgrade(&rest[1..]),
         other => Err(format!("unknown recovery subcommand: {other}")),
     }

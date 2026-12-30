@@ -28,8 +28,14 @@ pub struct FailedVersion {
 pub fn failed_version(ops: &dyn SystemOps) -> Option<FailedVersion> {
     let text = fs::read_to_string(ops.failed_version_file()).ok()?;
     let mut lines = text.lines();
-    let version = lines.next().filter(|v| version_rank_of(v).is_some())?.to_string();
-    let reason = lines.next().unwrap_or("the reason is not known").to_string();
+    let version = lines
+        .next()
+        .filter(|v| version_rank_of(v).is_some())?
+        .to_string();
+    let reason = lines
+        .next()
+        .unwrap_or("the reason is not known")
+        .to_string();
     Some(FailedVersion { version, reason })
 }
 
@@ -48,7 +54,9 @@ fn write(ops: &dyn SystemOps, failed: &FailedVersion) -> io::Result<()> {
 fn unapproved_starts(slot: &BootSlot) -> u32 {
     match slot.assessment {
         BootAssessment::Good => 0,
-        BootAssessment::Pending { tries_done, .. } | BootAssessment::Failed { tries_done } => tries_done,
+        BootAssessment::Pending { tries_done, .. } | BootAssessment::Failed { tries_done } => {
+            tries_done
+        },
     }
 }
 
@@ -62,15 +70,18 @@ fn given_up(slots: &[BootSlot], image_id: &str, running: &str) -> Option<FailedV
         .find(|s| unapproved_starts(s) > 0)
         .map(|s| FailedVersion {
             version: s.version.clone(),
-            reason: format!("started {} time(s) and never approved", unapproved_starts(s)),
+            reason: format!(
+                "started {} time(s) and never approved",
+                unapproved_starts(s)
+            ),
         })
 }
 
 /// Whether the running copy still has to be approved.
 fn is_on_trial(slots: &[BootSlot], image_id: &str, running: &str) -> bool {
-    slots
-        .iter()
-        .any(|s| s.image_id == image_id && s.version == running && s.assessment != BootAssessment::Good)
+    slots.iter().any(|s| {
+        s.image_id == image_id && s.version == running && s.assessment != BootAssessment::Good
+    })
 }
 
 /// Keep the note right after a trial that ended with `outcome`.
@@ -88,11 +99,14 @@ pub fn note_outcome(
     match outcome {
         Err(reason) if is_on_trial(&slots, image_id, running) => write(
             ops,
-            &FailedVersion { version: running.to_string(), reason: reason.to_string() },
+            &FailedVersion {
+                version: running.to_string(),
+                reason: reason.to_string(),
+            },
         ),
         Ok(()) if known.as_ref().is_some_and(|f| f.version == running) => {
             fs::remove_file(ops.failed_version_file())
-        }
+        },
         _ => note_given_up(ops, image_id, running),
     }
 }
@@ -101,7 +115,9 @@ pub fn note_outcome(
 pub fn note_given_up(ops: &dyn SystemOps, image_id: &str, running: &str) -> io::Result<()> {
     match given_up(&discover_slots(&ops.efi_linux_dir()), image_id, running) {
         // The note of that version itself says more than its name does.
-        Some(found) if failed_version(ops).is_none_or(|f| f.version != found.version) => write(ops, &found),
+        Some(found) if failed_version(ops).is_none_or(|f| f.version != found.version) => {
+            write(ops, &found)
+        },
         _ => Ok(()),
     }
 }
@@ -134,7 +150,8 @@ mod tests {
 
     impl Computer {
         fn new(name: &str, running: &str, files: &[&str]) -> Self {
-            let root = std::env::temp_dir().join(format!("beonux-failed-{name}-{}", std::process::id()));
+            let root =
+                std::env::temp_dir().join(format!("beonux-failed-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
             let mut ops = MockOps::new(&root);
             ops.files.insert(
@@ -154,10 +171,19 @@ mod tests {
         }
 
         /// Run a command on a computer whose programs answer like this.
-        fn run(&mut self, args: &[&str], answers: fn(&[&str]) -> Option<&'static str>) -> (u8, String) {
+        fn run(
+            &mut self,
+            args: &[&str],
+            answers: fn(&[&str]) -> Option<&'static str>,
+        ) -> (u8, String) {
             self.ops.timeline = Some(Box::new(move |_, args| answers(args).map(str::to_string)));
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let code = execute_cli_with([&["beonux-upgrade"], args].concat(), &self.ops, &mut out, &mut err);
+            let code = execute_cli_with(
+                [&["beonux-upgrade"], args].concat(),
+                &self.ops,
+                &mut out,
+                &mut err,
+            );
             (code, String::from_utf8([out, err].concat()).unwrap())
         }
     }
@@ -174,26 +200,48 @@ mod tests {
 
     #[test]
     fn a_version_that_fails_its_trial_is_noted_and_forgotten_when_it_passes() {
-        let computer = Computer::new("trial", "0.0.2", &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+2-1.efi"]);
+        let computer = Computer::new(
+            "trial",
+            "0.0.2",
+            &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+2-1.efi"],
+        );
         assert_eq!(computer.note("0.0.2", Ok(())), None);
         let failed = pair("0.0.2", "the login screen keeps restarting");
-        assert_eq!(computer.note("0.0.2", Err("the login screen keeps restarting")), failed);
+        assert_eq!(
+            computer.note("0.0.2", Err("the login screen keeps restarting")),
+            failed
+        );
         assert_eq!(computer.note("0.0.2", Ok(())), None);
     }
 
     #[test]
     fn an_approved_version_with_a_bad_day_is_not_a_failed_one() {
-        let computer = Computer::new("approved", "0.0.1", &["beonux-v3_0.0.1.efi", "beonux-znver4_0.0.2+0-3.efi"]);
-        assert_eq!(computer.note("0.0.1", Err("failed services: a.service")), None);
+        let computer = Computer::new(
+            "approved",
+            "0.0.1",
+            &["beonux-v3_0.0.1.efi", "beonux-znver4_0.0.2+0-3.efi"],
+        );
+        assert_eq!(
+            computer.note("0.0.1", Err("failed services: a.service")),
+            None
+        );
     }
 
     #[test]
     fn a_version_that_stopped_before_it_could_write_is_found_by_the_next_start() {
-        let computer = Computer::new("silent", "0.0.1", &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+0-3.efi"]);
+        let computer = Computer::new(
+            "silent",
+            "0.0.1",
+            &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+0-3.efi"],
+        );
         let found = pair("0.0.2", "started 3 time(s) and never approved");
         assert_eq!(computer.note("0.0.1", Ok(())), found);
         // Its own note says more, so the next start leaves that as it is.
-        fs::write(computer.ops.failed_version_file(), "0.0.2\nfailed services: a.service\n").unwrap();
+        fs::write(
+            computer.ops.failed_version_file(),
+            "0.0.2\nfailed services: a.service\n",
+        )
+        .unwrap();
         let own = pair("0.0.2", "failed services: a.service");
         assert_eq!(computer.note("0.0.1", Ok(())), own);
         assert_eq!(computer.note("a version nobody can place", Ok(())), own);
@@ -202,9 +250,17 @@ mod tests {
     #[test]
     fn an_update_that_waits_or_was_left_by_choice_has_not_failed() {
         // Somebody kept 0.0.2 and went back to 0.0.1 later.
-        let left = Computer::new("left", "0.0.1", &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2.efi"]);
+        let left = Computer::new(
+            "left",
+            "0.0.1",
+            &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2.efi"],
+        );
         assert_eq!(left.note("0.0.1", Ok(())), None);
-        let computer = Computer::new("waiting", "0.0.1", &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+3.efi"]);
+        let computer = Computer::new(
+            "waiting",
+            "0.0.1",
+            &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+3.efi"],
+        );
         assert_eq!(computer.note("0.0.1", Ok(())), None);
     }
 
@@ -219,7 +275,11 @@ mod tests {
             ("0.0.2", pair("0.0.2", "the reason is not known")),
         ] {
             fs::write(computer.ops.failed_version_file(), text).unwrap();
-            assert_eq!(failed_version(&computer.ops).map(|f| (f.version, f.reason)), expected, "{text:?}");
+            assert_eq!(
+                failed_version(&computer.ops).map(|f| (f.version, f.reason)),
+                expected,
+                "{text:?}"
+            );
         }
     }
 
@@ -233,31 +293,71 @@ mod tests {
             reason: "started 3 time(s) and never approved".into(),
         };
         assert_eq!(refused_offer(&computer.ops, "0.0.1", "0.0.2"), Some(failed));
-        for (running, candidate) in [("0.0.1", "0.0.3"), ("?", "0.0.2"), ("0.0.1", "?"), ("0.0.1", "")] {
-            assert_eq!(refused_offer(&computer.ops, running, candidate), None, "{running} {candidate}");
+        for (running, candidate) in [
+            ("0.0.1", "0.0.3"),
+            ("?", "0.0.2"),
+            ("0.0.1", "?"),
+            ("0.0.1", ""),
+        ] {
+            assert_eq!(
+                refused_offer(&computer.ops, running, candidate),
+                None,
+                "{running} {candidate}"
+            );
         }
     }
 
     #[test]
     fn a_person_reads_which_version_failed_and_is_offered_the_next_one() {
-        let mut computer = Computer::new("words", "0.0.1", &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+0-3.efi"]);
+        let mut computer = Computer::new(
+            "words",
+            "0.0.1",
+            &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+0-3.efi"],
+        );
         let said = "Version 0.0.2 did not pass its trial on this computer (started 3 time(s) and never approved). \
                     It is not offered again.\n";
-        assert_eq!(computer.run(&["check"], |_| Some("0.0.2")), (0, "0.0.2\n".to_string()));
-        let steady = |args: &[&str]| Some(if args[0] == "--failed" { "" } else { "ActiveState=active\nInvocationID=1" });
+        assert_eq!(
+            computer.run(&["check"], |_| Some("0.0.2")),
+            (0, "0.0.2\n".to_string())
+        );
+        let steady = |args: &[&str]| {
+            Some(if args[0] == "--failed" {
+                ""
+            } else {
+                "ActiveState=active\nInvocationID=1"
+            })
+        };
         assert_eq!(computer.run(&["health"], steady).0, 0);
-        assert_eq!(computer.run(&["check"], |_| Some("0.0.2")), (0, said.to_string()));
-        assert_eq!(computer.run(&["check"], |_| Some("0.0.3")), (0, "0.0.3\n".to_string()));
+        assert_eq!(
+            computer.run(&["check"], |_| Some("0.0.2")),
+            (0, said.to_string())
+        );
+        assert_eq!(
+            computer.run(&["check"], |_| Some("0.0.3")),
+            (0, "0.0.3\n".to_string())
+        );
         for (answer, printed) in [
-            ((|_| Some("{\"available\":\"0.0.2\"}")) as fn(&[&str]) -> Option<&'static str>, "{\"available\":null}\n"),
-            (|_| Some("{\"available\":\"0.0.3\"}"), "{\"available\":\"0.0.3\"}\n"),
+            (
+                (|_| Some("{\"available\":\"0.0.2\"}")) as fn(&[&str]) -> Option<&'static str>,
+                "{\"available\":null}\n",
+            ),
+            (
+                |_| Some("{\"available\":\"0.0.3\"}"),
+                "{\"available\":\"0.0.3\"}\n",
+            ),
             (|_| Some("[]"), "[]\n"),
         ] {
-            assert_eq!(computer.run(&["check", "--json"], answer), (0, printed.to_string()));
+            assert_eq!(
+                computer.run(&["check", "--json"], answer),
+                (0, printed.to_string())
+            );
         }
         assert!(computer.run(&["status"], |_| None).1.contains(said));
         let status = computer.run(&["status", "--json"], |_| None).1;
-        assert!(status.contains("\"failed\":{\"version\":\"0.0.2\",\"reason\":\"started 3 time(s)"), "{status}");
+        assert!(
+            status.contains("\"failed\":{\"version\":\"0.0.2\",\"reason\":\"started 3 time(s)"),
+            "{status}"
+        );
     }
 
     #[test]
@@ -274,7 +374,11 @@ mod tests {
 
     #[test]
     fn every_start_looks_for_a_version_that_was_given_up() {
-        let mut computer = Computer::new("note", "0.0.1", &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+2-1.efi"]);
+        let mut computer = Computer::new(
+            "note",
+            "0.0.1",
+            &["beonux-v3_0.0.1.efi", "beonux-v3_0.0.2+2-1.efi"],
+        );
         assert_eq!(computer.run(&["note"], |_| None), (0, String::new()));
         assert_eq!(failed_version(&computer.ops).unwrap().version, "0.0.2");
         assert_eq!(computer.run(&["note", "--json"], |_| None).0, 1);

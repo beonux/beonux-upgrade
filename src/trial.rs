@@ -43,7 +43,11 @@ fn login_run(ops: &dyn SystemOps) -> Option<String> {
     let shown = cmd_stdout(
         ops,
         "systemctl",
-        &["show", "greetd.service", "--property=ActiveState,InvocationID"],
+        &[
+            "show",
+            "greetd.service",
+            "--property=ActiveState,InvocationID",
+        ],
     )?;
     let property = |name: &str| shown.lines().find_map(|line| line.strip_prefix(name));
     let run = property("InvocationID=").filter(|id| !id.is_empty())?;
@@ -69,7 +73,10 @@ mod tests {
 
     /// A computer whose services change over time. Each function takes the
     /// seconds since the watch began; `None` means that `systemctl` failed.
-    fn machine(failed: fn(u32) -> Option<&'static str>, login: fn(u32) -> Option<String>) -> MockOps {
+    fn machine(
+        failed: fn(u32) -> Option<&'static str>,
+        login: fn(u32) -> Option<String>,
+    ) -> MockOps {
         let mut ops = MockOps::new(Path::new("/nonexistent"));
         ops.timeline = Some(Box::new(move |now, args| match args[0] {
             "--failed" => failed(now).map(str::to_string),
@@ -130,7 +137,9 @@ mod tests {
     #[test]
     fn a_failed_service_is_named() {
         let machine = machine(
-            |_| Some("nftables.service loaded failed failed Firewall\na.mount loaded failed failed A"),
+            |_| {
+                Some("nftables.service loaded failed failed Firewall\na.mount loaded failed failed A")
+            },
             steady,
         );
         let reason = watch(&machine).unwrap_err();
@@ -140,7 +149,13 @@ mod tests {
     #[test]
     fn a_service_that_recovers_in_time_does_not_count() {
         let machine = machine(
-            |now| Some(if now < 20 { "a.service loaded failed" } else { "" }),
+            |now| {
+                Some(if now < 20 {
+                    "a.service loaded failed"
+                } else {
+                    ""
+                })
+            },
             steady,
         );
         assert_eq!(watch(&machine), Ok(()));

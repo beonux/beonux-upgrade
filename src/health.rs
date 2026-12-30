@@ -108,7 +108,11 @@ pub fn run_health_checks_with(ops: &dyn SystemOps) -> HealthReport {
         required: true,
     });
 
-    let greetd_active = cmd_ok(ops, "systemctl", &["is-active", "--quiet", "greetd.service"]);
+    let greetd_active = cmd_ok(
+        ops,
+        "systemctl",
+        &["is-active", "--quiet", "greetd.service"],
+    );
     checks.push(HealthCheck {
         name: "greetd",
         passed: greetd_active,
@@ -120,7 +124,11 @@ pub fn run_health_checks_with(ops: &dyn SystemOps) -> HealthReport {
         required: false,
     });
 
-    let nft_active = cmd_ok(ops, "systemctl", &["is-active", "--quiet", "nftables.service"]);
+    let nft_active = cmd_ok(
+        ops,
+        "systemctl",
+        &["is-active", "--quiet", "nftables.service"],
+    );
     checks.push(HealthCheck {
         name: "nftables",
         passed: nft_active,
@@ -169,7 +177,7 @@ fn socket_check(ss_output: Option<&str>) -> HealthCheck {
                 detail: format!("{exposed} non-loopback listening socket(s)"),
                 required: true,
             }
-        }
+        },
         None => HealthCheck {
             name: "listening-sockets",
             passed: false,

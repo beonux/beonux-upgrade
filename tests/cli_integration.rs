@@ -1,5 +1,8 @@
 //! Black-box integration tests for the compiled `beonux-upgrade` binary.
 
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
 use std::process::Command;
 
 fn bin() -> &'static str {

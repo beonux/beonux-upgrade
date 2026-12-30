@@ -7,8 +7,8 @@ use crate::failed::{note_given_up, note_outcome, refused_offer, FailedVersion};
 use crate::health::run_health_checks_with;
 use crate::recovery::{inspect_recovery, upgrade_recovery_from_file};
 use crate::runtime::SystemOps;
+use crate::second_signature::{keep_only_listed, signed_list, Refusal};
 use crate::slots::{discover_slots, select_rollback_slot};
-use crate::second_signature::{Refusal, keep_only_listed, signed_list};
 use crate::sysupdate::{run_sysupdate_with, set_boot_default_with, trigger_reboot_with};
 use crate::trial::watch;
 use crate::version::{json_escape, parse_os_release, ReleaseChannel};
@@ -86,14 +86,19 @@ pub(crate) fn run_health<W: Write, E: Write>(
     let outcome = watch(ops);
     // The trial itself decides, also when the note cannot be written.
     let (_, image_id, running) = read_os_meta(ops);
-    if let Err(err) = note_outcome(ops, &image_id, &running, outcome.as_ref().copied().map_err(String::as_str)) {
+    if let Err(err) = note_outcome(
+        ops,
+        &image_id,
+        &running,
+        outcome.as_ref().copied().map_err(String::as_str),
+    ) {
         fail(stderr, "health", &format!("{NOT_NOTED}: {err}"));
     }
     match outcome {
         Ok(()) => {
             let _ = writeln!(stdout, "This system passed its trial and can be kept.");
             0
-        }
+        },
         Err(reason) => fail(stderr, "health", &reason),
     }
 }
@@ -101,8 +106,10 @@ pub(crate) fn run_health<W: Write, E: Write>(
 /// Look for a version that was given up. Every start does this, as `health` runs in a trial only.
 pub(crate) fn run_note<E: Write>(ops: &dyn SystemOps, stderr: &mut E) -> u8 {
     let (_, image_id, running) = read_os_meta(ops);
-    note_given_up(ops, &image_id, &running)
-        .map_or_else(|err| fail(stderr, "note", &format!("{NOT_NOTED}: {err}")), |()| 0)
+    note_given_up(ops, &image_id, &running).map_or_else(
+        |err| fail(stderr, "note", &format!("{NOT_NOTED}: {err}")),
+        |()| 0,
+    )
 }
 
 const NOT_NOTED: &str = "the failed version could not be noted";
@@ -140,7 +147,9 @@ pub(crate) fn sentence(failed: &FailedVersion) -> String {
 
 /// The text of one field in the flat answer of systemd-sysupdate, or nothing.
 fn json_text<'a>(answer: &'a str, field: &str) -> &'a str {
-    let after = answer.split_once(&format!("\"{field}\":\"")).map_or("", |(_, rest)| rest);
+    let after = answer
+        .split_once(&format!("\"{field}\":\""))
+        .map_or("", |(_, rest)| rest);
     after.split('"').next().unwrap_or_default()
 }
 
@@ -164,9 +173,13 @@ pub(crate) fn run_check<W: Write, E: Write>(
                 channel.as_str()
             );
             0
-        }
+        },
         Ok(out) => {
-            let candidate = if json { json_text(&out, "available") } else { out.as_str() };
+            let candidate = if json {
+                json_text(&out, "available")
+            } else {
+                out.as_str()
+            };
             let running = read_os_meta(ops).2;
             match refused_offer(ops, &running, candidate) {
                 Some(_) if json => print_output(stdout, "{\"available\":null}"),
@@ -174,7 +187,7 @@ pub(crate) fn run_check<W: Write, E: Write>(
                 None => print_output(stdout, &out),
             }
             0
-        }
+        },
         Err(err) => fail(stderr, "check", &err),
     }
 }
@@ -194,7 +207,8 @@ pub(crate) fn run_apply<W: Write, E: Write>(
         Ok(list) => list,
         Err(why) => return refuse(stderr, &why),
     };
-    if let Err(err) = run_sysupdate_with(ops, &args, dry_run).map(|out| print_output(stdout, &out)) {
+    if let Err(err) = run_sysupdate_with(ops, &args, dry_run).map(|out| print_output(stdout, &out))
+    {
         return fail(stderr, "apply", &err);
     }
     if let Some(list) = list {
@@ -226,17 +240,20 @@ pub(crate) fn run_rollback<W: Write, E: Write>(
     let (_pretty, image_id, current_ver) = read_os_meta(ops);
     let slots = discover_slots(&ops.efi_linux_dir());
     let Some(target) = select_rollback_slot(&slots, &image_id, &current_ver) else {
-        let reason = format!(
-            "no older, verified copy of {image_id} to go back to (running {current_ver})"
-        );
+        let reason =
+            format!("no older, verified copy of {image_id} to go back to (running {current_ver})");
         return fail(stderr, "rollback", &reason);
     };
     match set_boot_default_with(ops, &target.filename, dry_run) {
         Ok(msg) => {
-            let _ = writeln!(stdout, "Rollback target: {} ({})", target.filename, target.version);
+            let _ = writeln!(
+                stdout,
+                "Rollback target: {} ({})",
+                target.filename, target.version
+            );
             let _ = writeln!(stdout, "{msg}");
             reboot_if(ops, reboot, dry_run, stderr)
-        }
+        },
         Err(err) => fail(stderr, "rollback", &err),
     }
 }
@@ -263,17 +280,17 @@ pub(crate) fn run_recovery<W: Write, E: Write>(
                         "[dry-run] Verified recovery source ({version}), SHA-256: {digest}"
                     );
                     0
-                }
+                },
                 Ok(digest) => {
                     let _ = writeln!(
                         stdout,
                         "Recovery partition upgraded to {version} (SHA-256: {digest})"
                     );
                     0
-                }
+                },
                 Err(err) => fail(stderr, "recovery upgrade", &err),
             }
-        }
+        },
     }
 }
 
@@ -312,7 +329,7 @@ pub(crate) fn run_clean<W: Write, E: Write>(
         Ok(out) => {
             print_output(stdout, &out);
             0
-        }
+        },
         Err(err) => fail(stderr, "clean", &err),
     }
 }

@@ -9,9 +9,9 @@
 
 #![forbid(unsafe_code)]
 
-use crate::manifest::{ChecksumEntry, parse_sha256sums, sha256_file};
+use crate::manifest::{parse_sha256sums, sha256_file, ChecksumEntry};
 use crate::runtime::SystemOps;
-use crate::slots::{BootSlot, discover_slots};
+use crate::slots::{discover_slots, BootSlot};
 use crate::version::compare_versions;
 use beonux_decisions::is_signed_image;
 use std::cmp::Ordering;
@@ -45,7 +45,9 @@ pub enum Refusal {
 
 /// The first of these files that is there.
 fn first_there(ops: &dyn SystemOps, paths: [&'static str; 2]) -> Option<&'static str> {
-    paths.into_iter().find(|path| ops.path_exists(Path::new(path)))
+    paths
+        .into_iter()
+        .find(|path| ops.path_exists(Path::new(path)))
 }
 
 /// Run a program that must work.
@@ -73,11 +75,31 @@ fn address(ops: &dyn SystemOps) -> Result<String, String> {
 /// curl only prints them, and `cat` writes the files: the AppArmor rules of curl forbid it to write in `/run`.
 fn fetch(ops: &dyn SystemOps) -> Result<(), String> {
     let address = address(ops)?;
-    run(ops, "install", &["-d", "-m", "0700", FOLDER], "no room for the list")?;
+    run(
+        ops,
+        "install",
+        &["-d", "-m", "0700", FOLDER],
+        "no room for the list",
+    )?;
     for (name, place) in [("SHA256SUMS", LIST), ("SHA256SUMS.mldsa", SIGNATURE)] {
         let from = format!("{address}/{name}");
-        let limits = ["--proto", "=http,https", "--max-filesize", "1000000", "--max-time", "60"];
-        let print = ["-o", "pipefail", "-c", r#"curl "${@:2}" | cat > "$1""#, "fetch", place, "-fsSL"];
+        let limits = [
+            "--proto",
+            "=http,https",
+            "--max-filesize",
+            "1000000",
+            "--max-time",
+            "60",
+        ];
+        let print = [
+            "-o",
+            "pipefail",
+            "-c",
+            r#"curl "${@:2}" | cat > "$1""#,
+            "fetch",
+            place,
+            "-fsSL",
+        ];
         let args = [&print[..], &limits[..], &[from.as_str()]].concat();
         run(ops, "bash", &args, &format!("{name} did not arrive"))?;
     }
@@ -96,8 +118,8 @@ pub fn signed_list(ops: &dyn SystemOps) -> Result<Option<Vec<ChecksumEntry>>, Re
 /// The fetched list, once this key confirms its signature.
 fn checked_list(ops: &dyn SystemOps, key: &str) -> Result<Vec<ChecksumEntry>, String> {
     let check = [
-        "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", LIST, "-sigfile", SIGNATURE, "-pkeyopt",
-        PURPOSE,
+        "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", LIST, "-sigfile",
+        SIGNATURE, "-pkeyopt", PURPOSE,
     ];
     run(ops, "openssl", &check, "the second signature is not right")?;
     let text = ops.read_file(Path::new(LIST)).unwrap_or_default();
@@ -135,20 +157,28 @@ pub fn keep_only_listed(
 ) -> Result<(), String> {
     let folder = ops.efi_linux_dir();
     let is_newer = |slot: &BootSlot| {
-        slot.image_id == image_id && compare_versions(&slot.version, running) == Ok(Ordering::Greater)
+        slot.image_id == image_id
+            && compare_versions(&slot.version, running) == Ok(Ordering::Greater)
     };
     let mut refused = Vec::new();
     for slot in discover_slots(&folder).into_iter().filter(is_newer) {
         if !is_listed(&slot, &folder, list) {
-            fs::remove_file(folder.join(&slot.filename))
-                .map_err(|why| format!("{} is not signed twice and cannot be deleted: {why}", slot.filename))?;
+            fs::remove_file(folder.join(&slot.filename)).map_err(|why| {
+                format!(
+                    "{} is not signed twice and cannot be deleted: {why}",
+                    slot.filename
+                )
+            })?;
             refused.push(slot.filename);
         }
     }
     if refused.is_empty() {
         Ok(())
     } else {
-        Err(format!("the second signature does not cover {}. It is deleted", refused.join(", ")))
+        Err(format!(
+            "the second signature does not cover {}. It is deleted",
+            refused.join(", ")
+        ))
     }
 }
 
@@ -172,13 +202,25 @@ mod tests {
 
     impl Desk {
         fn new(name: &str) -> Self {
-            let root = std::env::temp_dir().join(format!("beonux-second-{name}-{}", std::process::id()));
+            let root =
+                std::env::temp_dir().join(format!("beonux-second-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
-            let desk = Self { root, broken: "", arrives: None, asked: RefCell::new(Vec::new()) };
+            let desk = Self {
+                root,
+                broken: "",
+                arrives: None,
+                asked: RefCell::new(Vec::new()),
+            };
             fs::create_dir_all(desk.efi_linux_dir()).unwrap();
             desk.write("/usr/share/beonux/keys/update-key.pem", "key");
-            desk.write("/usr/lib/sysupdate.d/90-uki.transfer", "[Source]\nPath=https://example.com/new/\n[Target]\nPath=/EFI");
-            desk.write("/usr/lib/os-release", "IMAGE_ID=beonux-v3\nIMAGE_VERSION=0.0.2\n");
+            desk.write(
+                "/usr/lib/sysupdate.d/90-uki.transfer",
+                "[Source]\nPath=https://example.com/new/\n[Target]\nPath=/EFI",
+            );
+            desk.write(
+                "/usr/lib/os-release",
+                "IMAGE_ID=beonux-v3\nIMAGE_VERSION=0.0.2\n",
+            );
             desk
         }
 
@@ -192,13 +234,17 @@ mod tests {
         }
 
         fn boot_files(&self) -> Vec<String> {
-            discover_slots(&self.efi_linux_dir()).into_iter().map(|slot| slot.filename).collect()
+            discover_slots(&self.efi_linux_dir())
+                .into_iter()
+                .map(|slot| slot.filename)
+                .collect()
         }
 
         /// Install an update and give the status with everything that was said.
         fn apply(&self) -> (u8, String) {
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let status = crate::execute_cli_with(["beonux-upgrade", "apply"], self, &mut out, &mut err);
+            let status =
+                crate::execute_cli_with(["beonux-upgrade", "apply"], self, &mut out, &mut err);
             (status, String::from_utf8([out, err].concat()).unwrap())
         }
     }
@@ -220,12 +266,20 @@ mod tests {
             if self.broken == bin {
                 return Err(format!("failed to execute {bin}"));
             }
-            self.asked.borrow_mut().push(format!("{bin} {}", args.join(" ")));
-            let success = self.broken.is_empty() || !format!("{bin} {}", args.join(" ")).contains(self.broken);
-            if let (true, Some((name, text))) = (bin.contains("sysupdate") && success, self.arrives) {
+            self.asked
+                .borrow_mut()
+                .push(format!("{bin} {}", args.join(" ")));
+            let success = self.broken.is_empty()
+                || !format!("{bin} {}", args.join(" ")).contains(self.broken);
+            if let (true, Some((name, text))) = (bin.contains("sysupdate") && success, self.arrives)
+            {
                 self.write(&format!("efi/EFI/Linux/{name}"), text);
             }
-            Ok(CmdResult { success, stdout: String::new(), stderr: "it said no".into() })
+            Ok(CmdResult {
+                success,
+                stdout: String::new(),
+                stderr: "it said no".into(),
+            })
         }
         fn wait_one_second(&self) {}
         fn efi_linux_dir(&self) -> PathBuf {
@@ -241,19 +295,34 @@ mod tests {
 
     /// A list with these files.
     fn list(files: &[(&str, &str)]) -> String {
-        files.iter().map(|(name, text)| format!("{}  {name}\n", sha256_bytes(text.as_bytes()))).collect()
+        files
+            .iter()
+            .map(|(name, text)| format!("{}  {name}\n", sha256_bytes(text.as_bytes())))
+            .collect()
     }
 
     #[test]
     fn an_update_signed_twice_is_installed() {
         let mut desk = Desk::new("good");
-        desk.write(LIST, &list(&[("beonux-v3_0.0.3.efi", "new"), ("beonux-znver4_0.0.3.efi", "other")]));
+        desk.write(
+            LIST,
+            &list(&[
+                ("beonux-v3_0.0.3.efi", "new"),
+                ("beonux-znver4_0.0.3.efi", "other"),
+            ]),
+        );
         desk.arrives = Some(("beonux-v3_0.0.3+3-0.efi", "new"));
         assert_eq!(desk.apply().0, 0);
         assert_eq!(desk.boot_files(), ["beonux-v3_0.0.3+3-0.efi"]);
         let asked = desk.asked.borrow().join("\n");
-        assert!(asked.contains("https://example.com/new/SHA256SUMS.mldsa"), "{asked}");
-        assert!(asked.find("openssl pkeyutl -verify") < asked.find("systemd-sysupdate"), "{asked}");
+        assert!(
+            asked.contains("https://example.com/new/SHA256SUMS.mldsa"),
+            "{asked}"
+        );
+        assert!(
+            asked.find("openssl pkeyutl -verify") < asked.find("systemd-sysupdate"),
+            "{asked}"
+        );
     }
 
     #[test]
@@ -262,11 +331,26 @@ mod tests {
         desk.write("source/SHA256SUMS.mldsa", "\n two \r\n\n");
         let (from, place) = (desk.place("source/SHA256SUMS.mldsa"), desk.place("arrived"));
         assert!(desk.apply().1.is_ascii());
-        let asked = desk.asked.borrow().iter().find(|line| line.starts_with("bash")).cloned().unwrap();
-        let script = asked.split_once("-c ").and_then(|(_, rest)| rest.split_once(" fetch ")).unwrap().0;
+        let asked = desk
+            .asked
+            .borrow()
+            .iter()
+            .find(|line| line.starts_with("bash"))
+            .cloned()
+            .unwrap();
+        let script = asked
+            .split_once("-c ")
+            .and_then(|(_, rest)| rest.split_once(" fetch "))
+            .unwrap()
+            .0;
         let place_text = place.to_str().unwrap();
-        for (address, arrives) in [(format!("file://{}", from.display()), true), ("file:///not/there".into(), false)] {
-            let args = ["-o", "pipefail", "-c", script, "fetch", place_text, "-fsSL", &address];
+        for (address, arrives) in [
+            (format!("file://{}", from.display()), true),
+            ("file:///not/there".into(), false),
+        ] {
+            let args = [
+                "-o", "pipefail", "-c", script, "fetch", place_text, "-fsSL", &address,
+            ];
             assert_eq!(HostOps.exec("bash", &args).unwrap().success, arrives);
             if arrives {
                 assert_eq!(fs::read(&place).unwrap(), fs::read(&from).unwrap());
@@ -278,7 +362,11 @@ mod tests {
     fn nothing_is_installed_when_the_second_signature_is_wrong_or_missing() {
         for (broken, number, words) in [
             ("openssl", 3, "failed to execute openssl"),
-            ("pkeyutl", 3, "the second signature is not right: it said no"),
+            (
+                "pkeyutl",
+                3,
+                "the second signature is not right: it said no",
+            ),
             ("SHA256SUMS.mldsa", 4, "SHA256SUMS.mldsa did not arrive"),
             ("install -d", 4, "no room for the list"),
         ] {
@@ -303,8 +391,14 @@ mod tests {
             desk.arrives = Some(("beonux-v3_0.0.3+3-0.efi", "new"));
             let (status, said) = desk.apply();
             assert_eq!(status, 3, "{said}");
-            assert!(said.contains("does not cover beonux-v3_0.0.3+3-0.efi. It is deleted"), "{said}");
-            assert_eq!(desk.boot_files(), ["beonux-v3_0.0.2.efi", "beonux-v3_0.0.1.efi"]);
+            assert!(
+                said.contains("does not cover beonux-v3_0.0.3+3-0.efi. It is deleted"),
+                "{said}"
+            );
+            assert_eq!(
+                desk.boot_files(),
+                ["beonux-v3_0.0.2.efi", "beonux-v3_0.0.1.efi"]
+            );
         }
     }
 
@@ -313,7 +407,10 @@ mod tests {
         let desk = Desk::new("stuck");
         fs::create_dir(desk.efi_linux_dir().join("beonux-v3_0.0.3.efi")).unwrap();
         let said = keep_only_listed(&desk, "beonux-v3", "0.0.2", &[]).unwrap_err();
-        assert!(said.contains("beonux-v3_0.0.3.efi is not signed twice and cannot be deleted"), "{said}");
+        assert!(
+            said.contains("beonux-v3_0.0.3.efi is not signed twice and cannot be deleted"),
+            "{said}"
+        );
     }
 
     #[test]
@@ -321,7 +418,12 @@ mod tests {
         let desk = Desk::new("recovery");
         desk.wait_one_second();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        crate::execute_cli_with(["beonux-upgrade", "recovery", "status"], &desk, &mut out, &mut err);
+        crate::execute_cli_with(
+            ["beonux-upgrade", "recovery", "status"],
+            &desk,
+            &mut out,
+            &mut err,
+        );
         assert!(!out.is_empty());
         out.clear();
         crate::execute_cli_with(["beonux-upgrade", "status"], &desk, &mut out, &mut err);
@@ -340,12 +442,23 @@ mod tests {
     fn an_unknown_address_or_a_damaged_list_is_refused() {
         let desk = Desk::new("damaged");
         desk.write(LIST, "no checksum");
-        assert!(matches!(signed_list(&desk), Err(Refusal::NotSigned(why)) if why.contains("line 1")));
-        desk.write("/etc/sysupdate.d/90-uki.transfer", "[Source]\nPath=/a/folder\n");
+        assert!(
+            matches!(signed_list(&desk), Err(Refusal::NotSigned(why)) if why.contains("line 1"))
+        );
+        desk.write(
+            "/etc/sysupdate.d/90-uki.transfer",
+            "[Source]\nPath=/a/folder\n",
+        );
         let unknown = "the address of the updates is not known".to_string();
-        assert_eq!(signed_list(&desk).unwrap_err(), Refusal::NotFetched(unknown));
+        assert_eq!(
+            signed_list(&desk).unwrap_err(),
+            Refusal::NotFetched(unknown)
+        );
         assert_eq!(halves("short"), None);
         assert_eq!(halves(&"z".repeat(64)), None);
-        assert_eq!(halves(&format!("{}{}", "0".repeat(32), "z".repeat(32))), None);
+        assert_eq!(
+            halves(&format!("{}{}", "0".repeat(32), "z".repeat(32))),
+            None
+        );
     }
 }

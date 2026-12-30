@@ -89,9 +89,19 @@ fn write_status<W: Write>(status: &Status, stdout: &mut W) {
     let _ = writeln!(stdout, "Image ID:         {}", status.image_id);
     let _ = writeln!(stdout, "Running Version:  {}", status.version);
     let count = status.slots.as_ref().map(|slots| slots.len().to_string());
-    let _ = writeln!(stdout, "Boot Slots:       {}", count.as_deref().unwrap_or(REFUSED));
+    let _ = writeln!(
+        stdout,
+        "Boot Slots:       {}",
+        count.as_deref().unwrap_or(REFUSED)
+    );
     for s in status.slots.iter().flatten() {
-        let _ = writeln!(stdout, "  - {} ({}, {})", s.filename, s.version, assessment_str(&s.assessment));
+        let _ = writeln!(
+            stdout,
+            "  - {} ({}, {})",
+            s.filename,
+            s.version,
+            assessment_str(&s.assessment)
+        );
     }
     if let Some(failed) = &status.failed {
         print_output(stdout, &sentence(failed));
@@ -161,8 +171,17 @@ mod tests {
         let (text, json) = (says(false), says(true));
         closed(0o700);
         remove_dir_all(&root).unwrap();
-        assert!(text.contains("Boot Slots:       only an administrator can see this"), "{text}");
-        assert!(text.contains("Recovery UKI:     only an administrator can see this"), "{text}");
-        assert!(json.contains(r#""slots":null"#) && json.contains(r#""recovery":null"#), "{json}");
+        assert!(
+            text.contains("Boot Slots:       only an administrator can see this"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Recovery UKI:     only an administrator can see this"),
+            "{text}"
+        );
+        assert!(
+            json.contains(r#""slots":null"#) && json.contains(r#""recovery":null"#),
+            "{json}"
+        );
     }
 }

@@ -112,19 +112,16 @@ pub fn select_rollback_slot<'a>(
     let copies: Vec<(&BootSlot, u128, bool)> = slots
         .iter()
         .filter_map(|s| {
-            let good =
-                s.image_id == current_image_id && s.assessment == BootAssessment::Good;
+            let good = s.image_id == current_image_id && s.assessment == BootAssessment::Good;
             Some((s, version_rank_of(&s.version)?, good))
         })
         .collect();
     copies
         .iter()
         .find(|(_, rank, good)| {
-            copies
-                .iter()
-                .all(|(_, other, other_good)| {
-                    is_fallback(running, *rank, *good, *other, *other_good)
-                })
+            copies.iter().all(|(_, other, other_good)| {
+                is_fallback(running, *rank, *good, *other, *other_good)
+            })
         })
         .map(|(slot, _, _)| *slot)
 }
