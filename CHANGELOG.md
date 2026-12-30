@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [0.0.1] - 2026-12-20
 
+- Keep an older version that was started by hand. `beonux-update --keep` stopped there, as it had passed its trial long ago, and
+  the broken version started again.
 - Each benchmark has a limit, and one that is too slow fails the checks.
 - The inputs that the fuzzer kept run with every `cargo test`, for each of the seven targets. The fuzzer also finds a number that is too large now.
 - Remove the copied Lean proofs. No code here was held to them; the originals are in beonux-core, and the rules for updates are proven in beonux-decisions.

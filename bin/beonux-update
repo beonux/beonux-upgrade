@@ -259,7 +259,9 @@ case "$MODE" in
             say '[ERROR] It is not known which version this computer started. Nothing was changed.' >&2
             exit 1
         fi
-        run_priv "$BLESS_BIN" good
+        # "clean" is a version that passed its trial before, such as an older one that was started by hand.
+        # There is nothing to approve then, and "good" would fail.
+        [ "$(run_priv "$BLESS_BIN" status)" = clean ] || run_priv "$BLESS_BIN" good
         # After blessing, strip any +<tries>(-<done>) counter from the entry ID if present.
         PIN_ENTRY="$(printf '%s' "$BOOTED_ENTRY" | sed -E 's/\+[0-9]+(-[0-9]+)?(\.efi)$/\2/')"
         if ! run_priv test -f "${EFI_DIR}/EFI/Linux/${PIN_ENTRY}"; then

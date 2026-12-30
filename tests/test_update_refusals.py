@@ -14,7 +14,8 @@ NOW, NEXT = "beonux_0.0.1.efi", "beonux_0.0.2.efi"
 PROGRAMS = {
     "bootctl": 'if [ "$1" = list ]; then cat "$ROOT/entries"; else echo "bootctl $*" >> "$ROOT/log"; fi',
     "upgrade": 'case "$1" in check) echo "$OFFER";; *) echo "upgrade $*" >> "$ROOT/log";; esac',
-    "bless": 'echo "bless $*" >> "$ROOT/log"',
+    # Like the real one, it refuses "good" when the version that runs is not on trial.
+    "bless": 'case "$1 $TRIAL" in "status no") echo clean;; status*) echo indeterminate;; "good no") exit 1;; *) echo "bless $*" >> "$ROOT/log";; esac',
     "sudo": 'echo "sudo $1" >> "$ROOT/log"; exec "$@"',
     "id": "echo 1000",
     "mise": 'echo "mise $*" >> "$ROOT/log"',
@@ -44,7 +45,7 @@ class TestUpdateRefusals(unittest.TestCase):
 
     def window(self, *words, language="en_GB.UTF-8", typed="", **more):
         """Run the window. Its files, its programs and its language are ours."""
-        env = {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "ROOT": str(self.root), "OFFER": "0.0.2", "LC_ALL": language,
+        env = {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "ROOT": str(self.root), "OFFER": "0.0.2", "TRIAL": "yes", "LC_ALL": language,
                "BEONUX_EFI_DIR": str(self.root), "BEONUX_NO_SUDO": "1", "BEONUX_BOOTCTL_BIN": "bootctl",
                "BEONUX_UPGRADE_BIN": "upgrade", "BEONUX_BLESS_BIN": "bless", **more}
         return subprocess.run(["bash", WRAPPER, *words], env=env, input=typed, capture_output=True, text=True, check=False)
@@ -122,6 +123,11 @@ class TestUpdateRefusals(unittest.TestCase):
         """The counter of its trial goes from the name."""
         self.told("This version is kept. The computer starts it from now on (%s).", "--keep", code=0, BEONUX_BOOTED_ENTRY="beonux_0.0.1+2-1.efi")
         self.assertEqual(self.log()[:2], ["bless good", f"bootctl set-default {NOW}"])
+
+    def test_an_older_version_that_was_started_by_hand_can_be_kept(self):
+        """It passed its trial long ago, so there is nothing to approve. It only becomes the first one again."""
+        self.told("This version is kept. The computer starts it from now on (%s).", "--keep", code=0, BEONUX_BOOTED_ENTRY=NOW, TRIAL="no")
+        self.assertEqual(self.log(), [f"bootctl set-default {NOW}"] * 2)
 
     def test_a_good_update_and_the_way_back_speak_both_languages(self):
         """The two that end well."""
