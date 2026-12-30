@@ -5,6 +5,10 @@ edition = "2021"
 description = "Memory-safe A/B OS and recovery partition upgrade utility for Beonux"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/beonux/beonux-upgrade"
+# The Rust of Debian Stable.
+rust-version = "1.85"
+# It changes the partitions of Beonux and is of no use on another system.
+publish = false
 
 [dependencies]
 # Our own crate, and the only dependency. Pinned by commit.

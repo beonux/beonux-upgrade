@@ -32,6 +32,18 @@ jobs:
       - name: Run repository checks
         run: make test && make coverage && make bench
 
+  oldest-rust:
+    # The Rust of Debian Stable is the oldest one that we promise.
+    name: Oldest Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.85.1 --profile minimal
+      - run: cargo +1.85.1 test --locked
+
   python:
     name: Python lint (ruff)
     runs-on: ubuntu-24.04

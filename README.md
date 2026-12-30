@@ -71,7 +71,7 @@ cd beonux-upgrade
 
 ## Requirements
 
-Build with Git, Make, Python 3, Rust, Cargo and Clippy. For meaningful diagnostics use a Beonux test system with systemd, util-linux and iproute2. The control program has no third-party Rust dependencies. The service expects /usr/bin/beonux-upgrade. Use PREFIX=/usr when packaging the units in a staging directory.
+Build with Git, Make, Python 3, Rust 1.85 or later, Cargo and Clippy. For meaningful diagnostics use a Beonux test system with systemd, util-linux and iproute2. The control program has no third-party Rust dependencies. The service expects /usr/bin/beonux-upgrade. Use PREFIX=/usr when packaging the units in a staging directory.
 
 ---
 

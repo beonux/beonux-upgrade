@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.0.1] - 2026-12-20
 
+- Rust 1.85, the one of Debian Stable, builds the program. A check holds it.
 - Initial `v0.0.1` release.
 - Check a second signature on updates, with ML-DSA (FIPS 204), before anything is installed. A start file that the signed list does not have is deleted. `apply` ends with status 3 when this signature is the reason. It ends with status 4 when the signature did not arrive.
 - Fix rollback: it no longer moves to a newer version when run a second time.
