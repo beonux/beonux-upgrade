@@ -1,0 +1,2 @@
+IMAGE_ID=beonux-znver4
+IMAGE_VERSION=0.0.1

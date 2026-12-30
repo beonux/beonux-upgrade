@@ -1,0 +1,26 @@
+[package]
+name = "beonux-upgrade"
+version = "0.0.1"
+edition = "2021"
+description = "Memory-safe A/B OS and recovery partition upgrade utility for Beonux"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/beonux/beonux-upgrade"
+# The Rust of Debian Stable.
+rust-version = "1.85"
+# It changes the partitions of Beonux and is of no use on another system.
+publish = false
+
+[dependencies]
+# Our own crate, and the only dependency. Pinned by commit.
+beonux-decisions = { git = "https://github.com/beonux/beonux-decisions", version = "0.0.1", rev = "1c96f689c8e657ace46d1d8ceb584f544d4d895b" }
+
+[[bench]]
+name = "upgrade_bench"
+harness = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+opt-level = 3

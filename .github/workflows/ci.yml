@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "feat/*", "night/*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check & Test (beonux-upgrade)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check README structure and links
+        run: python3 scripts/check-readme.py
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy, llvm-tools-preview
+      - name: Run repository checks
+        run: make test && make coverage && make bench
+
+  oldest-rust:
+    # The Rust of Debian Stable is the oldest one that we promise.
+    name: Oldest Rust
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.85.1 --profile minimal
+      - run: cargo +1.85.1 test --locked
+
+  python:
+    name: Python lint (ruff)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m venv "$RUNNER_TEMP/lint"
+      - run: '"$RUNNER_TEMP/lint/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: -r .github/ruff.txt'
+      - run: '"$RUNNER_TEMP/lint/bin/ruff" check .'
+
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo install --locked cargo-deny --version =0.20.2
+      # A known fault, a withdrawn crate, another licence or another source stops here.
+      - run: cargo deny --all-features check

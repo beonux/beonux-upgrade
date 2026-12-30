@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# The same rules in every repository of Beonux. `ruff check .` needs nothing else.
+line-length = 140
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "I", "B", "UP", "C90"]
+# E501: text is wrapped by hand where a line reads better whole. E731: a short local rule may be a lambda.
+# B905: zip() stops at the shorter list on purpose where it is used.
+ignore = ["E501", "E731", "B905"]
+
+[lint.mccabe]
+max-complexity = 10

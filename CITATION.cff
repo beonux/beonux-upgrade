@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+cff-version: 1.2.0
+title: beonux-upgrade
+message: >-
+  If you refer to beonux-upgrade in research or writing, please cite it
+  with these details.
+type: software
+authors:
+  - given-names: Sebastien
+    family-names: Rousseau
+    email: sebastienrousseau@users.noreply.github.com
+repository-code: https://github.com/beonux/beonux-upgrade
+url: https://github.com/beonux/beonux-upgrade
+abstract: >-
+  Shows what a Beonux computer started, and what must pass before it keeps
+  an update.
+keywords:
+  - linux
+  - updates
+  - boot
+  - rust
+  - beonux
+license:
+  - MIT
+  - Apache-2.0
+version: 0.0.1

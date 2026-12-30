@@ -1,0 +1,16 @@
+[Unit]
+Description=Beonux Boot Health Verification (A/B Rollback Gate)
+After=greetd.service
+Before=boot-complete.target systemd-bless-boot.service
+Wants=greetd.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=120
+# Watches for up to a minute: no failed service, and a login screen that has
+# run for ten seconds without a restart.
+ExecStart=/usr/bin/beonux-upgrade health
+RemainAfterExit=yes
+
+[Install]
+RequiredBy=boot-complete.target

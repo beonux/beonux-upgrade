@@ -1,0 +1,317 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+#
+# beonux-update: Unified A/B update wrapper shipped identically in beonux-core and beonux-upgrade.
+# Supports read-only --about ("About this build"), single-boot --try-once ("Try this update once"),
+# strict verified --keep ("Keep this update"), and --return-previous ("Return to previous system").
+set -euo pipefail
+
+MODE="interactive"
+DRY_RUN=0
+EFI_DIR="${BEONUX_EFI_DIR:-/efi}"
+UPGRADE_BIN="${BEONUX_UPGRADE_BIN:-beonux-upgrade}"
+BOOTCTL_BIN="${BEONUX_BOOTCTL_BIN:-bootctl}"
+BLESS_BIN="${BEONUX_BLESS_BIN:-systemd-bless-boot}"
+
+usage() {
+    cat <<'EOF'
+Usage: beonux-update [OPTIONS]
+  --about             Read-only About this build trust summary (build ID, /usr verity, recovery slot)
+  --try-once          Stage verified A/B update and arm a single-boot oneshot trial (no automatic reboot)
+  --keep              Bless the currently booted trial entry and confirm default boot changed to it
+  --return-previous   Switch default boot back to the previous blessed A/B slot
+  --efi DIR           Override EFI System Partition directory (default: /efi)
+  --dry-run           Preview actions without modifying system state
+  -h, --help          Show this help message
+EOF
+}
+
+# Each text in the language of the person. A text without French stays as it is.
+say() {
+    local text="$1"
+    shift
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in fr*) text="$(french "$text")" ;; esac
+    printf '%s\n' "${text/\%s/${1:-}}"
+}
+
+french() {
+    case "$1" in
+        '=== Software Update ===') printf '%s' "=== Mise à jour ===" ;;
+        '=== Try this update once ===') printf '%s' "=== Essayer cette mise à jour une fois ===" ;;
+        '=== Keep this update ===') printf '%s' "=== Garder cette mise à jour ===" ;;
+        '=== Return to previous system ===') printf '%s' "=== Revenir au système précédent ===" ;;
+        'This computer runs Beonux%s.') printf '%s' "Cet ordinateur utilise Beonux%s." ;;
+        'Your files stay as they are when you update or go back.') printf '%s' "Vos fichiers restent tels quels quand vous mettez à jour ou revenez en arrière." ;;
+        'Version %s did not start well on this computer. It is not offered again; the next one is.') printf '%s' "La version %s n’a pas bien démarré sur cet ordinateur. Elle n’est plus proposée ; la suivante le sera." ;;
+        'Your files stay as they are. An app may not read files that its newer version has changed.') printf '%s' "Vos fichiers restent tels quels. Une app peut ne pas lire les fichiers que sa version plus récente a modifiés." ;;
+        '[ERROR] %s binary not found.') printf '%s' "[ERREUR] Le programme %s est introuvable." ;;
+        '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.') printf '%s' "[ERREUR] Le programme %s est introuvable : la mise à jour ne peut pas être essayée." ;;
+        '[ERROR] No update was found. Nothing was changed.') printf '%s' "[ERREUR] Aucune mise à jour trouvée. Rien n’a été modifié." ;;
+        '[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.') printf '%s' "[ERREUR] La version actuelle n’est pas encore gardée : aucun retour ne serait possible. Gardez-la d’abord. Rien n’a été modifié." ;;
+        '[ERROR] The way back to this version could not be made sure. The update was not installed.') printf '%s' "[ERREUR] Le retour à cette version n’a pas pu être assuré. La mise à jour n’a pas été installée." ;;
+        '[ERROR] The second signature of this update is not right. The update was not installed.') printf '%s' "[ERREUR] La seconde signature de cette mise à jour n’est pas valable. La mise à jour n’a pas été installée." ;;
+        '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.') printf '%s' "[ERREUR] Les signatures de cette mise à jour n’ont pas pu être téléchargées. La mise à jour n’a pas été installée. Réessayez plus tard." ;;
+        'Version %s is ready. Restart to try it.') printf '%s' "La version %s est prête. Redémarrez pour l’essayer." ;;
+        'If you do not keep it there, the computer returns to this version at the restart after it.') printf '%s' "Si vous ne la gardez pas, l’ordinateur revient à la version actuelle au redémarrage suivant." ;;
+        '[ERROR] %s not found; cannot bless current boot slot.') printf '%s' "[ERREUR] %s est introuvable : cette version ne peut pas être gardée." ;;
+        '[ERROR] %s not found; cannot pin default boot entry.') printf '%s' "[ERREUR] %s est introuvable : cette version ne peut pas être gardée." ;;
+        '[ERROR] It is not known which version this computer started. Nothing was changed.') printf '%s' "[ERREUR] La version démarrée est inconnue. Rien n’a été modifié." ;;
+        '[ERROR] The start file of this version is missing, so it cannot be kept.') printf '%s' "[ERREUR] Le fichier de démarrage de cette version manque : elle ne peut pas être gardée." ;;
+        '[ERROR] Another version would still start, so this one is not kept (%s).') printf '%s' "[ERREUR] Une autre version démarrerait encore : celle-ci n’est pas gardée (%s)." ;;
+        'This version is kept. The computer starts it from now on (%s).') printf '%s' "Cette version est gardée. L’ordinateur la démarre désormais (%s)." ;;
+        '1. Look for an update and try it once') printf '%s' "1. Chercher une mise à jour et l’essayer une fois" ;;
+        '2. Keep the version I am trying') printf '%s' "2. Garder la version que j’essaie" ;;
+        '3. Go back to the version before') printf '%s' "3. Revenir à la version précédente" ;;
+        '4. Close') printf '%s' "4. Fermer" ;;
+        '5. Update developer tools and the search index') printf '%s' "5. Mettre à jour les outils de développement et l’index de recherche" ;;
+        'Type a number, or press Return to close: ') printf '%s' "Tapez un numéro, ou appuyez sur Entrée pour fermer : " ;;
+        'Type a number from 1 to 5.') printf '%s' "Tapez un numéro de 1 à 5." ;;
+        *) printf '%s' "$1" ;;
+    esac
+}
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --about) MODE="about"; shift ;;
+        --try-once) MODE="try-once"; shift ;;
+        --keep) MODE="keep"; shift ;;
+        --return-previous) MODE="return-previous"; shift ;;
+        --efi) EFI_DIR="${2:?--efi requires a directory path}"; shift 2 ;;
+        --dry-run) DRY_RUN=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 1 ;;
+    esac
+done
+
+run_priv() {
+    if [ "$(id -u)" -eq 0 ] || [ -n "${BEONUX_NO_SUDO:-}" ]; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+show_about() {
+    echo "=== About this build ==="
+    if [ -r /etc/os-release ]; then
+        grep -E '^(PRETTY_NAME|VERSION_ID|BUILD_ID|VARIANT_ID)=' /etc/os-release || true
+    fi
+    if command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
+        "$UPGRADE_BIN" status || true
+    fi
+    echo "Personal files in /home remain intact across A/B updates and rollbacks."
+    echo "Note: verify third-party application data compatibility separately before rolling back."
+}
+
+# What a person wants to know first; --about has the details.
+show_version() {
+    local file="${BEONUX_OS_RELEASE:-/etc/os-release}" words=""
+    if [ -r "$file" ]; then words="$(sed -n 's/^VERSION="\{0,1\}\([^"]*\)"\{0,1\}$/ \1/p' "$file")"; fi
+    say 'This computer runs Beonux%s.' "${words}"
+    say 'Your files stay as they are when you update or go back.'
+    show_failed_version
+}
+
+# beonux-upgrade notes the version that did not pass its trial here. Its first line is the version.
+show_failed_version() {
+    local file="${BEONUX_FAILED_VERSION:-/var/lib/beonux/failed-version}" failed=""
+    if [ -r "$file" ]; then read -r failed < "$file" || true; fi
+    if [[ "$failed" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
+        say 'Version %s did not start well on this computer. It is not offered again; the next one is.' "$failed"
+    fi
+}
+
+trial_entry() {
+    # bootctl supplies the entry ID used by firmware. The path retains boot counters.
+    run_priv "$BOOTCTL_BIN" list --json=short | python3 -c '
+import json, sys
+from pathlib import Path
+
+expected = sys.argv[1]
+entries = [entry for entry in json.load(sys.stdin)
+           if entry.get("triesLeft", 0) > 0
+           and Path(entry.get("path", "")).name.split("+", 1)[0] == expected]
+if len(entries) != 1 or not entries[0].get("id"):
+    sys.exit("Expected exactly one bootable trial for " + expected)
+print(entries[0]["id"])
+' "$1"
+}
+
+detect_booted_entry() {
+    if [ -n "${BEONUX_BOOTED_ENTRY:-}" ]; then
+        printf '%s\n' "$BEONUX_BOOTED_ENTRY"
+        return 0
+    fi
+    if command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
+        local json
+        json="$(run_priv "$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
+        if [ -n "$json" ]; then
+            local found
+            found="$(python3 - "$json" <<'PY'
+import json, sys
+try:
+    entries = json.loads(sys.argv[1])
+except Exception:
+    sys.exit(0)
+for e in entries:
+    if e.get("isSelected") or e.get("isBooted"):
+        print(e.get("id", ""))
+        break
+PY
+)"
+            if [ -n "$found" ]; then
+                printf '%s\n' "$found"
+                return 0
+            fi
+        fi
+    fi
+    return 1
+}
+
+confirm_default_entry() {
+    local expected="$1"
+    if command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
+        local json
+        json="$(run_priv "$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
+        if [ -n "$json" ]; then
+            if python3 - "$json" "$expected" <<'PY'
+import json, sys
+entries = json.loads(sys.argv[1])
+expected = sys.argv[2]
+for e in entries:
+    if e.get("isDefault") and e.get("id") == expected:
+        sys.exit(0)
+sys.exit(1)
+PY
+            then
+                return 0
+            fi
+        fi
+    fi
+    return 1
+}
+
+case "$MODE" in
+    about)
+        show_about
+        exit 0
+        ;;
+    try-once)
+        say '=== Try this update once ==='
+        show_version
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] ${UPGRADE_BIN} check && ${UPGRADE_BIN} apply --dry-run && ${BOOTCTL_BIN} set-oneshot <candidate-uki>"
+            exit 0
+        fi
+        if ! command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
+            say '[ERROR] %s binary not found.' "${UPGRADE_BIN}" >&2
+            exit 1
+        fi
+        if ! command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
+            say '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.' "${BOOTCTL_BIN}" >&2
+            exit 1
+        fi
+        VERSION="$(run_priv "$UPGRADE_BIN" check)"
+        if [[ ! "$VERSION" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
+            say '[ERROR] No update was found. Nothing was changed.' >&2
+            exit 1
+        fi
+        BOOTED_ENTRY="$(detect_booted_entry)"
+        if [[ ! "$BOOTED_ENTRY" =~ ^(beonux(-[[:alnum:]-]+)?)_[[:alnum:]._-]+\.efi$ ]] ||
+           ! run_priv test -f "${EFI_DIR}/EFI/Linux/${BOOTED_ENTRY}"; then
+            say '[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.' >&2
+            exit 1
+        fi
+        IMAGE_ID="${BASH_REMATCH[1]}"
+        # Explicitly retain the current default before a newer version appears.
+        run_priv "$BOOTCTL_BIN" set-default "$BOOTED_ENTRY"
+        confirm_default_entry "$BOOTED_ENTRY" || { say '[ERROR] The way back to this version could not be made sure. The update was not installed.' >&2; exit 1; }
+        run_priv "$UPGRADE_BIN" apply --version "$VERSION" || {
+            status=$?
+            # Only these two statuses are about the second signature.
+            case "$status" in
+                3) say '[ERROR] The second signature of this update is not right. The update was not installed.' >&2 ;;
+                4) say '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.' >&2 ;;
+            esac
+            exit "$status"
+        }
+        CANDIDATE="$(trial_entry "${IMAGE_ID}_${VERSION}")"
+        run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE"
+        say 'Version %s is ready. Restart to try it.' "${VERSION}"
+        say 'If you do not keep it there, the computer returns to this version at the restart after it.'
+        exit 0
+        ;;
+    keep)
+        say '=== Keep this update ==='
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] ${BLESS_BIN} good && ${BOOTCTL_BIN} set-default <booted-entry> (verified)"
+            exit 0
+        fi
+        if [[ -z "${BEONUX_BLESS_BIN:-}" && -x /usr/lib/systemd/systemd-bless-boot ]]; then
+            BLESS_BIN=/usr/lib/systemd/systemd-bless-boot
+        fi
+        if ! command -v "$BLESS_BIN" >/dev/null 2>&1; then
+            say '[ERROR] %s not found; cannot bless current boot slot.' "${BLESS_BIN}" >&2
+            exit 1
+        fi
+        if ! command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
+            say '[ERROR] %s not found; cannot pin default boot entry.' "${BOOTCTL_BIN}" >&2
+            exit 1
+        fi
+        BOOTED_ENTRY="$(detect_booted_entry || true)"
+        if [[ ! "$BOOTED_ENTRY" =~ ^beonux(-[[:alnum:]-]+)?_[[:alnum:]._-]+(\+[0-9]+(-[0-9]+)?)?\.efi$ ]]; then
+            say '[ERROR] It is not known which version this computer started. Nothing was changed.' >&2
+            exit 1
+        fi
+        run_priv "$BLESS_BIN" good
+        # After blessing, strip any +<tries>(-<done>) counter from the entry ID if present.
+        PIN_ENTRY="$(printf '%s' "$BOOTED_ENTRY" | sed -E 's/\+[0-9]+(-[0-9]+)?(\.efi)$/\2/')"
+        if ! run_priv test -f "${EFI_DIR}/EFI/Linux/${PIN_ENTRY}"; then
+            say '[ERROR] The start file of this version is missing, so it cannot be kept.' >&2
+            exit 1
+        fi
+        run_priv "$BOOTCTL_BIN" set-default "$PIN_ENTRY"
+        if ! confirm_default_entry "$PIN_ENTRY"; then
+            say '[ERROR] Another version would still start, so this one is not kept (%s).' "${PIN_ENTRY}" >&2
+            exit 1
+        fi
+        say 'This version is kept. The computer starts it from now on (%s).' "${PIN_ENTRY}"
+        exit 0
+        ;;
+    return-previous)
+        say '=== Return to previous system ==='
+        say 'Your files stay as they are. An app may not read files that its newer version has changed.'
+        if [ "$DRY_RUN" -eq 1 ]; then
+            echo "[dry-run] ${UPGRADE_BIN} rollback"
+            exit 0
+        fi
+        run_priv "$UPGRADE_BIN" rollback
+        exit 0
+        ;;
+esac
+
+say '=== Software Update ==='
+show_version
+echo
+
+say '1. Look for an update and try it once'
+say '2. Keep the version I am trying'
+say '3. Go back to the version before'
+say '4. Close'
+say '5. Update developer tools and the search index'
+read -r -p "$(say 'Type a number, or press Return to close: ')" action || exit 0
+options=(--efi "$EFI_DIR")
+if (( DRY_RUN )); then options+=(--dry-run); fi
+case "$action" in
+    1) exec "$0" "${options[@]}" --try-once ;;
+    2) exec "$0" "${options[@]}" --keep ;;
+    3) exec "$0" "${options[@]}" --return-previous ;;
+    ""|4) exit 0 ;;
+    5)
+        if (( DRY_RUN )); then echo "[dry-run] Refresh developer tools and search index"; exit 0; fi
+        if command -v mise >/dev/null; then mise upgrade --yes; fi
+        if command -v beonux-search >/dev/null; then beonux-search --reindex; fi
+        ;;
+    *) say 'Type a number from 1 to 5.' >&2; exit 1 ;;
+esac

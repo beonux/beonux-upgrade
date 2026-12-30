@@ -1,0 +1,19 @@
+name: Bug Report
+description: Report a defect or unexpected behaviour
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the issue and expected behaviour.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Commands, hardware (e.g. AMD znver4, x86-64-v3, Apple Intel Mac), and logs.
+    validations:
+      required: true
