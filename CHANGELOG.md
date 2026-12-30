@@ -15,3 +15,4 @@ All notable changes to this project will be documented in this file.
 - `status` says that only an administrator can see the boot slots and the recovery image, where it said that there were none.
 - Follow standards v0.0.27. Diagrams say what they show, in light and dark, and a check keeps them so.
 - Measure every Python script, also the ones that a test starts, and cover each of their lines with a test. The old check counted three scripts.
+- Measure the shell programs too: the lines that bash runs, against the lines on which a command begins. The update window was not in the old number. Every refusal of the window has a test now, in both languages.

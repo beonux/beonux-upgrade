@@ -30,8 +30,8 @@ EOF
 # Each text in the language of the person. A text without French stays as it is.
 say() {
     local text="$1"
+    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in fr*) text="$(french "$1")"; text="${text:-$1}" ;; esac
     shift
-    case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in fr*) text="$(french "$text")" ;; esac
     printf '%s\n' "${text/\%s/${1:-}}"
 }
 
@@ -67,7 +67,6 @@ french() {
         '5. Update developer tools and the search index') printf '%s' "5. Mettre à jour les outils de développement et l’index de recherche" ;;
         'Type a number, or press Return to close: ') printf '%s' "Tapez un numéro, ou appuyez sur Entrée pour fermer : " ;;
         'Type a number from 1 to 5.') printf '%s' "Tapez un numéro de 1 à 5." ;;
-        *) printf '%s' "$1" ;;
     esac
 }
 

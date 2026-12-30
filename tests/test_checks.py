@@ -21,6 +21,36 @@ Legend: a line is a step.
 Terms & units: none.
 """
 
+SHELL = '''#!/usr/bin/env bash
+# It's a comment with an odd mark.
+say() {
+    cat <<'END'
+echo this is text
+END
+}
+size="$(sed 's/"//g' <<< '"4"')"  # a mark in marks
+if [ "$size" = 4 ]; then
+    say \\" \\
+        more
+else
+    echo never
+fi
+python3 -c '
+print("a # b", end="")
+' &&
+    echo one
+names=(
+    first
+    second
+)
+case "$size" in
+    4)
+        for name in "${names[@]}"; do echo "${#name}"; done
+        ;;
+    *) echo never ;;
+esac
+'''
+
 
 class TestChecks(unittest.TestCase):
     """Each test starts from a copy of the files that the checks read."""
@@ -129,3 +159,17 @@ class TestChecks(unittest.TestCase):
                                   capture_output=True, text=True)
             self.assertEqual(done.returncode, status, done.stderr)
             self.assertIn("tool: 1 of 4 lines never run: [4]", done.stdout)
+
+    def test_coverage_finds_a_shell_line_that_never_runs(self) -> None:
+        """A command counts once, however many lines it takes. Words that only hold others together do not count."""
+        (self.copy / "small/tests").mkdir(parents=True)
+        (self.copy / "small/tool").write_text(SHELL, encoding="utf-8")
+        (self.copy / "small/tests/test_tool.py").write_text(
+            "import subprocess, unittest\nclass T(unittest.TestCase):\n"
+            "    def test_it(self):\n        subprocess.run(['bash', 'tool'], check=True)\n", encoding="utf-8")
+        small = str(self.copy / "small")
+        subprocess.run(["git", "init", "-q", small], check=True)
+        subprocess.run(["git", "-C", small, "add", "."], check=True)
+        done = subprocess.run([sys.executable, str(ROOT / "scripts/coverage.py"), "100", small], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("tool: 2 of 10 lines never run: [13, 27]", done.stdout)
