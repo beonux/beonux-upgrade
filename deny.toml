@@ -1,0 +1,25 @@
+# What may be in the lockfile: `cargo deny check` stops on anything else.
+
+[advisories]
+# A crate with a known fault, or one that was withdrawn, stops the build.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Licences that fit those of this project. Another one needs the owner's word.
+allow = ["MIT", "Apache-2.0"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "deny"
+wildcards = "deny"
+# Our own crates come by their path or by a commit, and need no version beside it.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+required-git-spec = "rev"
+
+[sources.allow-org]
+github = ["beonux"]
