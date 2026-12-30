@@ -112,6 +112,10 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 | [beonux-preview](https://github.com/beonux/beonux-preview) | Pictures and PDF files. In preparation. | Apps |
 | [beonux-video](https://github.com/beonux/beonux-video) | Video Player. In preparation. | Apps |
 | [beonux-music](https://github.com/beonux/beonux-music) | Audio Player. In preparation. | Apps |
+| [beonux-terminal](https://github.com/beonux/beonux-terminal) | Terminal, for people who type commands. In preparation. | Apps |
+| [beonux-calculator](https://github.com/beonux/beonux-calculator) | Calculator, with exact fractions, units and a list of sums. In preparation. | Apps |
+| [beonux-calendar](https://github.com/beonux/beonux-calendar) | Calendar, kept in one file on the computer. In preparation. | Apps |
+| [beonux-clock](https://github.com/beonux/beonux-clock) | Clock: world times, alarms, a stopwatch and timers. In preparation. | Apps |
 | [beonux-qr](https://github.com/beonux/beonux-qr) | QR codes, as a Rust library. | System |
 | [beonux-passkey](https://github.com/beonux/beonux-passkey) | Passkeys kept on the computer. In preparation. | System |
 | [beonux-decisions](https://github.com/beonux/beonux-decisions) | The rules for updates and for going back, with their proofs. | System |
