@@ -93,9 +93,7 @@ run_priv() {
 
 show_about() {
     echo "=== About this build ==="
-    if [ -r /etc/os-release ]; then
-        grep -E '^(PRETTY_NAME|VERSION_ID|BUILD_ID|VARIANT_ID)=' /etc/os-release || true
-    fi
+    grep -sE '^(PRETTY_NAME|VERSION_ID|BUILD_ID|VARIANT_ID)=' /etc/os-release || true
     if command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
         "$UPGRADE_BIN" status || true
     fi
@@ -247,9 +245,7 @@ case "$MODE" in
             echo "[dry-run] ${BLESS_BIN} good && ${BOOTCTL_BIN} set-default <booted-entry> (verified)"
             exit 0
         fi
-        if [[ -z "${BEONUX_BLESS_BIN:-}" && -x /usr/lib/systemd/systemd-bless-boot ]]; then
-            BLESS_BIN=/usr/lib/systemd/systemd-bless-boot
-        fi
+        [[ -n "${BEONUX_BLESS_BIN:-}" || ! -x /usr/lib/systemd/systemd-bless-boot ]] || BLESS_BIN=/usr/lib/systemd/systemd-bless-boot
         if ! command -v "$BLESS_BIN" >/dev/null 2>&1; then
             say '[ERROR] %s not found; cannot bless current boot slot.' "${BLESS_BIN}" >&2
             exit 1
