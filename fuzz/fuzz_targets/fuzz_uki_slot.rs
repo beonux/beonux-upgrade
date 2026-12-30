@@ -1,7 +1,10 @@
+//! See `fuzz/checks/uki_slot.rs`.
+
 #![no_main]
-use libfuzzer_sys::fuzz_target;
-fuzz_target!(|data: &[u8]| {
-    if let Ok(s) = std::str::from_utf8(data) {
-        let _ = beonux_upgrade::slots::parse_uki_slot(s);
-    }
-});
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+#[path = "../checks/uki_slot.rs"]
+mod uki_slot;
+
+libfuzzer_sys::fuzz_target!(|data: &[u8]| uki_slot::check(data));

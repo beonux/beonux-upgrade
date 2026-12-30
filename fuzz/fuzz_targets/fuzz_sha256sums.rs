@@ -1,13 +1,10 @@
+//! See `fuzz/checks/sha256sums.rs`.
+
 #![no_main]
-use libfuzzer_sys::fuzz_target;
-fuzz_target!(|data: &[u8]| {
-    if let Ok(s) = std::str::from_utf8(data) {
-        if let Ok(entries) = beonux_upgrade::manifest::parse_sha256sums(s) {
-            for e in entries {
-                assert_eq!(e.sha256.len(), 64);
-                assert!(!e.filename.contains(".."));
-                assert!(!e.filename.contains('/'));
-            }
-        }
-    }
-});
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+#[path = "../checks/sha256sums.rs"]
+mod sha256sums;
+
+libfuzzer_sys::fuzz_target!(|data: &[u8]| sha256sums::check(data));

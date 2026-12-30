@@ -1,7 +1,10 @@
+//! See `fuzz/checks/os_release.rs`.
+
 #![no_main]
-use libfuzzer_sys::fuzz_target;
-fuzz_target!(|data: &[u8]| {
-    if let Ok(s) = std::str::from_utf8(data) {
-        let _ = beonux_upgrade::version::parse_os_release(s);
-    }
-});
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+#[path = "../checks/os_release.rs"]
+mod os_release;
+
+libfuzzer_sys::fuzz_target!(|data: &[u8]| os_release::check(data));

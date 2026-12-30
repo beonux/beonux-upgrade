@@ -1,7 +1,10 @@
+//! See `fuzz/checks/sha256_bytes.rs`.
+
 #![no_main]
-use libfuzzer_sys::fuzz_target;
-fuzz_target!(|data: &[u8]| {
-    let hex = beonux_upgrade::manifest::sha256_bytes(data);
-    assert_eq!(hex.len(), 64);
-    assert!(hex.bytes().all(|b| b.is_ascii_hexdigit()));
-});
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+#[path = "../checks/sha256_bytes.rs"]
+mod sha256_bytes;
+
+libfuzzer_sys::fuzz_target!(|data: &[u8]| sha256_bytes::check(data));
