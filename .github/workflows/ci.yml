@@ -79,3 +79,15 @@ jobs:
       - run: cargo install --locked cargo-deny --version =0.20.2
       # A known fault, a withdrawn crate, another licence or another source stops here.
       - run: cargo deny --all-features check
+
+  licences:
+    name: make licences
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pipx install reuse==6.3.0
+      - run: pipx inject reuse chardet==7.8.0
+      - run: make licences

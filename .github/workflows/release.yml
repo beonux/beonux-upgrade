@@ -8,9 +8,9 @@ on:
   push:
     tags: ["v*"]
     branches: ["night/**"]
-    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/sbom.py", "scripts/try_package.sh", "pkg/**", "Makefile"]
+    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/release_notes.py", "scripts/sbom.py", "scripts/try_package.sh", "pkg/**", "Makefile"]
   pull_request:
-    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/sbom.py", "scripts/try_package.sh", "pkg/**", "Makefile"]
+    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/release_notes.py", "scripts/sbom.py", "scripts/try_package.sh", "pkg/**", "Makefile"]
   workflow_dispatch:
 
 permissions:
@@ -81,6 +81,8 @@ jobs:
           path: dist/
           merge-multiple: true
       - run: scripts/release.sh beonux-upgrade sums
+      - name: What the page of the release will say
+        run: scripts/release.sh beonux-upgrade notes >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -130,6 +132,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          scripts/release.sh beonux-upgrade notes > "$RUNNER_TEMP/notes.md"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f "tag_name=$GITHUB_REF_NAME" --jq .body > "$RUNNER_TEMP/changes.md"
+          scripts/release.sh beonux-upgrade notes "$RUNNER_TEMP/changes.md" > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "beonux-upgrade ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" dist/*

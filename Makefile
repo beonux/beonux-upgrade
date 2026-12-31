@@ -102,3 +102,8 @@ clean:
 .PHONY: sbom
 sbom:
 	@python3 -I scripts/sbom.py
+
+# Every file names its licence.
+.PHONY: licences
+licences:
+	@reuse lint --quiet

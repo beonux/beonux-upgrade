@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [0.0.1] - 2026-12-20
 
+### Highlights
+
+* **Two signatures**: nothing is installed before an OpenPGP signature and one that a quantum computer cannot forge are both right.
+* **A trial for each version**: a new system stays only when it starts well, and otherwise the one before comes back.
+* **One window or one command**: `beonux-update` asks in English and French, and `beonux-upgrade` answers scripts in JSON.
+
+### Changes
+
+- The comparison with other systems is written anew. It had old names of partitions and compared nothing.
+- The text of a release has the layout of the organisation: highlights, changes, checksums.
 - Every command on the pages is held against the help of the programs, so none of them can get old unseen.
 - `beonux-upgrade parts` prints the list of everything that the newest version is made of, once both signatures and the checksum are right. System Settings asks for it when a person looks for a newer list.
 - bash, fish and zsh offer the commands and options of both programs on Tab.
