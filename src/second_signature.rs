@@ -19,7 +19,7 @@ use std::fs;
 use std::path::Path;
 
 /// The public key: first the place where an administrator can put another one.
-const KEYS: [&str; 2] = [
+pub(crate) const KEYS: [&str; 2] = [
     "/etc/beonux/update-key.pem",
     "/usr/share/beonux/keys/update-key.pem",
 ];
@@ -44,14 +44,19 @@ pub enum Refusal {
 }
 
 /// The first of these files that is there.
-fn first_there(ops: &dyn SystemOps, paths: [&'static str; 2]) -> Option<&'static str> {
+pub(crate) fn first_there(ops: &dyn SystemOps, paths: [&'static str; 2]) -> Option<&'static str> {
     paths
         .into_iter()
         .find(|path| ops.path_exists(Path::new(path)))
 }
 
 /// Run a program that must work.
-fn run(ops: &dyn SystemOps, program: &str, args: &[&str], what: &str) -> Result<(), String> {
+pub(crate) fn run(
+    ops: &dyn SystemOps,
+    program: &str,
+    args: &[&str],
+    what: &str,
+) -> Result<(), String> {
     let done = ops.exec(program, args)?;
     if done.success {
         Ok(())
@@ -61,7 +66,7 @@ fn run(ops: &dyn SystemOps, program: &str, args: &[&str], what: &str) -> Result<
 }
 
 /// The address of the folder with the updates.
-fn address(ops: &dyn SystemOps) -> Result<String, String> {
+pub(crate) fn address(ops: &dyn SystemOps) -> Result<String, String> {
     let source = first_there(ops, SOURCES).and_then(|path| ops.read_file(Path::new(path)));
     source
         .as_deref()
@@ -71,8 +76,6 @@ fn address(ops: &dyn SystemOps) -> Result<String, String> {
 }
 
 /// Fetch the list of files and its second signature.
-///
-/// curl only prints them, and `cat` writes the files: the AppArmor rules of curl forbid it to write in `/run`.
 fn fetch(ops: &dyn SystemOps) -> Result<(), String> {
     let address = address(ops)?;
     run(
@@ -82,28 +85,35 @@ fn fetch(ops: &dyn SystemOps) -> Result<(), String> {
         "no room for the list",
     )?;
     for (name, place) in [("SHA256SUMS", LIST), ("SHA256SUMS.mldsa", SIGNATURE)] {
-        let from = format!("{address}/{name}");
-        let limits = [
-            "--proto",
-            "=http,https",
-            "--max-filesize",
-            "1000000",
-            "--max-time",
-            "60",
-        ];
-        let print = [
-            "-o",
-            "pipefail",
-            "-c",
-            r#"curl "${@:2}" | cat > "$1""#,
-            "fetch",
-            place,
-            "-fsSL",
-        ];
-        let args = [&print[..], &limits[..], &[from.as_str()]].concat();
-        run(ops, "bash", &args, &format!("{name} did not arrive"))?;
+        bring(ops, &address, name, place, "1000000")?;
     }
     Ok(())
+}
+
+/// Fetch one file of the updates, of no more than `most` bytes.
+///
+/// curl only prints it, and `cat` writes the file: the AppArmor rules of curl forbid it to write in `/run`.
+pub(crate) fn bring(
+    ops: &dyn SystemOps,
+    address: &str,
+    name: &str,
+    place: &str,
+    most: &str,
+) -> Result<(), String> {
+    let from = format!("{address}/{name}");
+    let print = [
+        "-o",
+        "pipefail",
+        "-c",
+        r#"curl "${@:2}" | cat > "$1""#,
+        "fetch",
+        place,
+        "-fsSL",
+    ];
+    let limits = ["--proto", "=http,https", "--max-filesize", most];
+    let time = ["--max-time", "60", from.as_str()];
+    let args = [&print[..], &limits[..], &time[..]].concat();
+    run(ops, "bash", &args, &format!("{name} did not arrive"))
 }
 
 /// The list of files whose second signature is right, or `None` when this version has no key for one.
@@ -117,13 +127,23 @@ pub fn signed_list(ops: &dyn SystemOps) -> Result<Option<Vec<ChecksumEntry>>, Re
 
 /// The fetched list, once this key confirms its signature.
 fn checked_list(ops: &dyn SystemOps, key: &str) -> Result<Vec<ChecksumEntry>, String> {
-    let check = [
-        "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", LIST, "-sigfile",
-        SIGNATURE, "-pkeyopt", PURPOSE,
-    ];
-    run(ops, "openssl", &check, "the second signature is not right")?;
+    confirm(ops, key, LIST, SIGNATURE)?;
     let text = ops.read_file(Path::new(LIST)).unwrap_or_default();
     parse_sha256sums(&text)
+}
+
+/// Have OpenSSL check the second signature on a list with this key.
+pub(crate) fn confirm(
+    ops: &dyn SystemOps,
+    key: &str,
+    list: &str,
+    signature: &str,
+) -> Result<(), String> {
+    let check = [
+        "pkeyutl", "-verify", "-pubin", "-inkey", key, "-rawin", "-in", list, "-sigfile",
+        signature, "-pkeyopt", PURPOSE,
+    ];
+    run(ops, "openssl", &check, "the second signature is not right")
 }
 
 /// The two halves of a SHA-256 checksum.
@@ -183,7 +203,7 @@ pub fn keep_only_listed(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::manifest::sha256_bytes;
     use crate::recovery::RecoveryPaths;
@@ -192,16 +212,16 @@ mod tests {
     use std::path::PathBuf;
 
     /// A computer whose files lie in a folder, and whose programs fail when a test wants it.
-    struct Desk {
-        root: PathBuf,
-        broken: &'static str,
+    pub(crate) struct Desk {
+        pub(crate) root: PathBuf,
+        pub(crate) broken: &'static str,
         /// What systemd-sysupdate puts on the disk.
-        arrives: Option<(&'static str, &'static str)>,
-        asked: RefCell<Vec<String>>,
+        pub(crate) arrives: Option<(&'static str, &'static str)>,
+        pub(crate) asked: RefCell<Vec<String>>,
     }
 
     impl Desk {
-        fn new(name: &str) -> Self {
+        pub(crate) fn new(name: &str) -> Self {
             let root =
                 std::env::temp_dir().join(format!("beonux-second-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&root);
@@ -224,11 +244,11 @@ mod tests {
             desk
         }
 
-        fn place(&self, path: &str) -> PathBuf {
+        pub(crate) fn place(&self, path: &str) -> PathBuf {
             self.root.join(path.trim_start_matches('/'))
         }
 
-        fn write(&self, path: &str, text: &str) {
+        pub(crate) fn write(&self, path: &str, text: &str) {
             fs::create_dir_all(self.place(path).parent().unwrap()).unwrap();
             fs::write(self.place(path), text).unwrap();
         }
@@ -277,7 +297,11 @@ mod tests {
             }
             Ok(CmdResult {
                 success,
-                stdout: String::new(),
+                stdout: if bin == "mktemp" {
+                    "/run/parts".into()
+                } else {
+                    String::new()
+                },
                 stderr: "it said no".into(),
             })
         }
@@ -294,7 +318,7 @@ mod tests {
     }
 
     /// A list with these files.
-    fn list(files: &[(&str, &str)]) -> String {
+    pub(crate) fn list(files: &[(&str, &str)]) -> String {
         files
             .iter()
             .map(|(name, text)| format!("{}  {name}\n", sha256_bytes(text.as_bytes())))

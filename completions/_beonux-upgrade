@@ -10,6 +10,7 @@ local -a commands=(
     'verify:Show how well this computer has started'
     'health:Say whether the new version may be kept'
     'note:Remember a version that did not pass'
+    'parts:Print the list of what the newest version is made of'
     'clean:Remove what is left of old versions'
 )
 _arguments \

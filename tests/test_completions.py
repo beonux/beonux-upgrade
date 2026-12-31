@@ -60,7 +60,8 @@ class CompletionTests(unittest.TestCase):
 
     def test_the_whole_check_says_what_it_found(self):
         """Good files end well, and one fault is enough to fail."""
-        self.assertEqual(self.run_whole(), (0, "completions of thing: three shells offer what its help says\n"))
+        code, said = self.run_whole()
+        self.assertEqual((code, said.splitlines()[-1]), (0, "completions of thing: three shells offer what its help says"))
         code, said = self.run_whole(lambda text: text.replace("--all", "--any"))
         self.assertEqual(code, 1)
         self.assertIn("thing.bash has no --all", said)

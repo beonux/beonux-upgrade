@@ -14,6 +14,8 @@ pub mod failed;
 pub mod health;
 /// Built-in FIPS 180-4 SHA-256 and `SHA256SUMS` manifest verification.
 pub mod manifest;
+/// The list of everything that the newest version is made of.
+pub mod parts;
 /// Recovery partition inspection and atomic upgrade staging.
 pub mod recovery;
 /// Dependency-injected OS probe and process execution runtime.
@@ -61,14 +63,7 @@ fn execute_cli_owned<W: Write, E: Write>(
     stderr: &mut E,
 ) -> u8 {
     match Command::parse(raw) {
-        Ok(Command::Version) => {
-            let _ = writeln!(stdout, "beonux-upgrade {}", env!("CARGO_PKG_VERSION"));
-            0
-        },
-        Ok(Command::Help) => {
-            let _ = write!(stdout, "{HELP}");
-            0
-        },
+        Ok(command @ (Command::Version | Command::Help)) => introduce(&command, stdout),
         Ok(Command::Status { json }) => status::run_status(ops, json, stdout),
         Ok(Command::Verify { json }) => commands::run_verify(ops, json, stdout),
         Ok(Command::Health) => commands::run_health(ops, stdout, stderr),
@@ -85,6 +80,7 @@ fn execute_cli_owned<W: Write, E: Write>(
             commands::run_rollback(ops, dry_run, reboot, stdout, stderr)
         },
         Ok(Command::Recovery(action)) => commands::run_recovery(ops, &action, stdout, stderr),
+        Ok(Command::Parts) => commands::run_parts(ops, stdout, stderr),
         Ok(Command::Clean { dry_run }) => commands::run_clean(ops, dry_run, stdout, stderr),
         Err(err) => {
             let _ = writeln!(stderr, "beonux-upgrade: {err}");
@@ -92,6 +88,18 @@ fn execute_cli_owned<W: Write, E: Write>(
             1
         },
     }
+}
+
+/// Print the version, or the help.
+fn introduce<W: Write>(command: &Command, stdout: &mut W) -> u8 {
+    let version = concat!("beonux-upgrade ", env!("CARGO_PKG_VERSION"), "\n");
+    let text = if *command == Command::Version {
+        version
+    } else {
+        HELP
+    };
+    let _ = write!(stdout, "{text}");
+    0
 }
 
 #[cfg(test)]

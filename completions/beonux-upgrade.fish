@@ -9,6 +9,7 @@ complete -c beonux-upgrade -n __fish_use_subcommand -a recovery -d 'Show or repl
 complete -c beonux-upgrade -n __fish_use_subcommand -a verify -d 'Show how well this computer has started'
 complete -c beonux-upgrade -n __fish_use_subcommand -a health -d 'Say whether the new version may be kept'
 complete -c beonux-upgrade -n __fish_use_subcommand -a note -d 'Remember a version that did not pass'
+complete -c beonux-upgrade -n __fish_use_subcommand -a parts -d 'Print the list of what the newest version is made of'
 complete -c beonux-upgrade -n __fish_use_subcommand -a clean -d 'Remove what is left of old versions'
 complete -c beonux-upgrade -l json -d 'Answer in JSON'
 complete -c beonux-upgrade -l dry-run -d 'Say what would be done'

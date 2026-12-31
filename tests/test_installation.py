@@ -122,6 +122,6 @@ class TestManual(unittest.TestCase):
         said = (ROOT / "src/help.txt").read_text(encoding="utf-8")
         commands = re.findall(r"^  ([a-z]+(?: [a-z]+)?)", said, re.M)
         page = (ROOT / "man/beonux-upgrade.8").read_text(encoding="utf-8")
-        self.assertEqual(len(commands), 10)
+        self.assertEqual(len(commands), 11)
         for command in commands:
             self.assertRegex(page, rf"(?m)^\.BR? \"?{command}\b")

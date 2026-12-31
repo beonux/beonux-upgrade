@@ -311,6 +311,22 @@ fn run_recovery_status<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W
     0
 }
 
+/// Print the checked list of what the newest version is made of. System Settings reads it.
+pub(crate) fn run_parts<W: Write, E: Write>(
+    ops: &dyn SystemOps,
+    stdout: &mut W,
+    stderr: &mut E,
+) -> u8 {
+    match crate::parts::newest(ops) {
+        Ok(list) => u8::from(stdout.write_all(list.as_bytes()).is_err()),
+        Err(without) => {
+            let (status, why) = without.told();
+            let _ = writeln!(stderr, "beonux-upgrade: {why}");
+            status
+        },
+    }
+}
+
 pub(crate) fn run_clean<W: Write, E: Write>(
     ops: &dyn SystemOps,
     dry_run: bool,

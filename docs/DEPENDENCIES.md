@@ -17,6 +17,7 @@ There is no crate of anybody else. SHA-256 is our own code, tested with the exam
 | What | Needed for |
 | :--- | :--- |
 | systemd (`systemd-sysupdate`, `bootctl`, `systemd-bless-boot`) | fetching and writing a version, and choosing which one starts |
+| gnupg (`gpgv`) | checking the first signature on the list of parts |
 | openssl | checking the second signature |
 | curl | fetching the list and its signature |
 | iproute2 (`ss`) | looking for programs that listen on the network |

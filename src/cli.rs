@@ -67,6 +67,8 @@ pub enum Command {
     Health,
     /// Write down a newer version that was started here and never approved.
     Note,
+    /// Fetch the list of everything that the newest version is made of.
+    Parts,
     /// Remove what is left of old versions.
     Clean {
         /// Preview cleanup without deleting artifacts.
@@ -102,8 +104,7 @@ impl Command {
             "rollback" => parse_rollback(rest),
             "recovery" => parse_recovery(rest).map(Self::Recovery),
             "verify" => parse_flag("verify", "--json", rest).map(|json| Self::Verify { json }),
-            "health" => alone("health", rest, Self::Health),
-            "note" => alone("note", rest, Self::Note),
+            "health" | "parts" | "note" => alone(cmd, rest),
             "clean" | "vacuum" => {
                 parse_flag("clean", "--dry-run", rest).map(|dry_run| Self::Clean { dry_run })
             },
@@ -115,10 +116,12 @@ impl Command {
 }
 
 /// A command that takes no arguments.
-fn alone(cmd: &str, rest: &[String], command: Command) -> Result<Command, String> {
-    match rest.first() {
-        Some(other) => Err(format!("unknown flag for {cmd}: {other}")),
-        None => Ok(command),
+fn alone(cmd: &str, rest: &[String]) -> Result<Command, String> {
+    match (rest.first(), cmd) {
+        (Some(other), _) => Err(format!("unknown flag for {cmd}: {other}")),
+        (None, "health") => Ok(Command::Health),
+        (None, "parts") => Ok(Command::Parts),
+        (None, _) => Ok(Command::Note),
     }
 }
 

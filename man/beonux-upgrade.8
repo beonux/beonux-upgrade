@@ -49,6 +49,12 @@ A service of the system runs this.
 Remember a version that was started and never passed its trial.
 A service of the system runs this at each start.
 .TP
+.B parts
+Fetch the list of everything that the newest version is made of, and print it as JSON.
+It is checked like an update: both signatures, then the checksum.
+Nothing on this computer changes, and no administrator is needed.
+System Settings uses it when a person looks for a newer list.
+.TP
 .BR clean " [" \-\-dry\-run ]
 Remove what is left of old versions.
 .SH OPTIONS
@@ -76,17 +82,23 @@ It is done.
 It is not, and the reason is on the standard error.
 .TP
 .B 3
-The second signature of an update is not right.
-Nothing was installed.
+A signature of an update, or of the list of parts, is not right.
+Nothing was installed or printed.
 .TP
 .B 4
-The signatures of an update could not be fetched.
-Nothing was installed.
+The signatures of an update, or the list of parts, could not be fetched.
+Nothing was installed or printed.
+.TP
+.B 5
+There is no newer list of parts yet.
 .SH FILES
 .TP
 .I /etc/beonux/update\-key.pem
 The public key for the second signature, if it is not the one of the system in
 .IR /usr/share/beonux/keys/update\-key.pem .
+.TP
+.I /etc/systemd/import\-pubring.gpg
+The keys for the first signature.
 .TP
 .I /usr/lib/sysupdate.d/
 Where updates come from, and where they go.

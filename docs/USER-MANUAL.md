@@ -35,6 +35,7 @@ sudo beonux-upgrade apply --version 0.0.2
 | What runs, and what is on the disk | `sudo beonux-upgrade status --json` |
 | Is there something newer? | `sudo beonux-upgrade check --json` |
 | What would an update do? | `beonux-upgrade apply --dry-run` |
+| What is the newest version made of? | `beonux-upgrade parts` |
 | Did this computer start well? | `sudo beonux-upgrade verify --json` |
 
 `man beonux-upgrade` lists every command and what each number at the end means.

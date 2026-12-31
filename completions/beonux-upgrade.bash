@@ -6,7 +6,7 @@ _beonux_upgrade() {
     case ${COMP_WORDS[COMP_CWORD - 1]} in
     --source) mapfile -t COMPREPLY < <(compgen -f -- "$word") ;;
     --sha256) mapfile -t COMPREPLY < <(:) ;;
-    *) mapfile -t COMPREPLY < <(compgen -W 'status check apply rollback recovery verify health note clean --json --dry-run --reboot --source --sha256 --version -V --help -h' -- "$word") ;;
+    *) mapfile -t COMPREPLY < <(compgen -W 'status check apply rollback recovery verify health note parts clean --json --dry-run --reboot --source --sha256 --version -V --help -h' -- "$word") ;;
     esac
 }
 complete -o filenames -F _beonux_upgrade beonux-upgrade

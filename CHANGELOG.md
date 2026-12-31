@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.0.1] - 2026-12-20
 
+- `beonux-upgrade parts` prints the list of everything that the newest version is made of, once both signatures and the checksum are right. System Settings asks for it when a person looks for a newer list.
 - bash, fish and zsh offer the commands and options of both programs on Tab.
 - [VERIFYING.md](docs/VERIFYING.md) shows how to check a signature, with the keys in `KEYS.asc`. A job builds the development container from nothing and runs every test in it.
 - A manual page for `beonux-upgrade` and for `beonux-update`, compared with what `--help` says. `beonux-update --version` works.

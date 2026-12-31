@@ -20,6 +20,8 @@ Usage: beonux-upgrade COMMAND
       Say whether the version that has just started may be kept
   note
       Remember a version that did not pass its trial
+  parts
+      Fetch the list of what the newest version is made of, and print it once checked
   clean [--dry-run]
       Remove what is left of old versions
 
