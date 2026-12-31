@@ -82,9 +82,9 @@ To build: Rust 1.85 or later and Make. To run: systemd, openssl, curl, iproute2,
 ## Quick Start
 
 ```sh
-beonux-update                      # a menu: look for an update, keep it, go back
-beonux-upgrade status              # what runs, and what is on the disk
-beonux-upgrade apply --dry-run     # what an update would do
+beonux-update                        # a menu: look for an update, keep it, go back
+sudo beonux-upgrade status           # what runs, and what is on the disk
+beonux-upgrade apply --dry-run       # what an update would do
 ```
 
 [The manual](docs/USER-MANUAL.md) goes through an update step by step.
@@ -169,9 +169,9 @@ Not measured yet: the time from a failed start back to the version before. See [
 
 ### A new boot has to earn your trust
 
-The boot entry starts with three tries. The upgrade utility requires a check for failed units and a check for listening sockets outside loopback. It reports dm-verity, the greeter and the firewall separately as advisory checks. The aim is to keep a working entry available if a new boot cannot pass these checks.
+The boot entry starts with three tries. A new version passes when no service has failed and the login screen has run for ten seconds without a restart. `beonux-upgrade health` watches for this at each start, for a minute at most. If the version does not pass, the computer goes back to the one before.
 
-Those tests cannot tell whether the screen works or whether you can sign in. Before calling a build recoverable, check the previous entry, force a failed trial in a disposable VM and verify that the next successful boot returns to your files.
+The trial cannot tell whether the picture is right or whether you can sign in. `beonux-upgrade verify` looks at more things: dm-verity, the login screen, the firewall and listening sockets. It only reports, and decides nothing about the trial.
 
 ### A version that failed is not offered again
 
@@ -185,7 +185,7 @@ When a new version does not pass its trial, the computer returns to the one befo
 
 Use `status` to inspect boot entries, `recovery status` to check the recovery image and `verify` to see which health checks passed. The separate image utility, `beonux-ctl`, has a different interface.
 
-**Preview an update** with `check --dry-run` and `apply --dry-run`. These commands show what systemd-sysupdate would run. They cannot confirm that a release exists or that it will boot. On a disposable test image, inspect `rollback --dry-run` before changing the boot default. The recovery image has its own upgrade command. Verify its source and digest independently before replacing it.
+**Preview an update** with `check --dry-run` and `apply --dry-run`. These commands show what systemd-sysupdate would run. They cannot confirm that a release exists or that it will boot. On a disposable test image, inspect `rollback --dry-run` before changing the boot default. `beonux-upgrade recovery upgrade --source FILE --version VERSION` replaces the recovery system. Add `--sha256 SUM` with a checksum that you have from a source you trust, and `--dry-run` to see what it would do.
 
 ---
 
