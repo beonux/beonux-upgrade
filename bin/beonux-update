@@ -37,6 +37,7 @@ say() {
 
 french() {
     case "$1" in
+        'Software Update') printf '%s' "Mise à jour logicielle" ;;
         '=== Software Update ===') printf '%s' "=== Mise à jour ===" ;;
         '=== Try this update once ===') printf '%s' "=== Essayer cette mise à jour une fois ===" ;;
         '=== Keep this update ===') printf '%s' "=== Garder cette mise à jour ===" ;;
@@ -52,6 +53,8 @@ french() {
         '[ERROR] The way back to this version could not be made sure. The update was not installed.') printf '%s' "[ERREUR] Le retour à cette version n’a pas pu être assuré. La mise à jour n’a pas été installée." ;;
         '[ERROR] The second signature of this update is not right. The update was not installed.') printf '%s' "[ERREUR] La seconde signature de cette mise à jour n’est pas valable. La mise à jour n’a pas été installée." ;;
         '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.') printf '%s' "[ERREUR] Les signatures de cette mise à jour n’ont pas pu être téléchargées. La mise à jour n’a pas été installée. Réessayez plus tard." ;;
+        'Getting the update. This can take some minutes. Keep this window open.') printf '%s' "Téléchargement de la mise à jour. Cela peut prendre quelques minutes. Laissez cette fenêtre ouverte." ;;
+        'Press Return to close this window.') printf '%s' "Appuyez sur Entrée pour fermer cette fenêtre." ;;
         'Version %s is ready. Restart to try it.') printf '%s' "La version %s est prête. Redémarrez pour l’essayer." ;;
         'If you do not keep it there, the computer returns to this version at the restart after it.') printf '%s' "Si vous ne la gardez pas, l’ordinateur revient à la version actuelle au redémarrage suivant." ;;
         '[ERROR] %s not found; cannot bless current boot slot.') printf '%s' "[ERREUR] %s est introuvable : cette version ne peut pas être gardée." ;;
@@ -224,6 +227,7 @@ case "$MODE" in
         # Explicitly retain the current default before a newer version appears.
         run_priv "$BOOTCTL_BIN" set-default "$BOOTED_ENTRY"
         confirm_default_entry "$BOOTED_ENTRY" || { say '[ERROR] The way back to this version could not be made sure. The update was not installed.' >&2; exit 1; }
+        say 'Getting the update. This can take some minutes. Keep this window open.'
         run_priv "$UPGRADE_BIN" apply --version "$VERSION" || {
             status=$?
             # Only these two statuses are about the second signature.
@@ -288,6 +292,8 @@ case "$MODE" in
         ;;
 esac
 
+# The name of the window, which is a terminal and would call itself that.
+[ ! -t 1 ] || printf '\e]2;%s\a' "$(say 'Software Update')"
 say '=== Software Update ==='
 show_version
 echo
@@ -300,15 +306,19 @@ say '5. Update developer tools and the search index'
 read -r -p "$(say 'Type a number, or press Return to close: ')" action || exit 0
 options=(--efi "$EFI_DIR")
 if (( DRY_RUN )); then options+=(--dry-run); fi
+status=0
 case "$action" in
-    1) exec "$0" "${options[@]}" --try-once ;;
-    2) exec "$0" "${options[@]}" --keep ;;
-    3) exec "$0" "${options[@]}" --return-previous ;;
+    1) "$0" "${options[@]}" --try-once || status=$? ;;
+    2) "$0" "${options[@]}" --keep || status=$? ;;
+    3) "$0" "${options[@]}" --return-previous || status=$? ;;
     ""|4) exit 0 ;;
     5)
         if (( DRY_RUN )); then echo "[dry-run] Refresh developer tools and search index"; exit 0; fi
         if command -v mise >/dev/null; then mise upgrade --yes; fi
         if command -v beonux-search >/dev/null; then beonux-search --reindex; fi
         ;;
-    *) say 'Type a number from 1 to 5.' >&2; exit 1 ;;
+    *) say 'Type a number from 1 to 5.' >&2; status=1 ;;
 esac
+# The window closes with this program, and then nobody can read the answer.
+read -r -p "$(say 'Press Return to close this window.') " _ || true
+exit "$status"

@@ -43,12 +43,15 @@ class TestUpdateRefusals(unittest.TestCase):
         """What bootctl knows."""
         (self.root / "entries").write_text(json.dumps(found), encoding="utf-8")
 
+    def surroundings(self, language="en_GB.UTF-8"):
+        """Its files, its programs and its language."""
+        return {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "ROOT": str(self.root), "OFFER": "0.0.2", "TRIAL": "yes",
+                "LC_ALL": language, "BEONUX_EFI_DIR": str(self.root), "BEONUX_NO_SUDO": "1", "BEONUX_BOOTCTL_BIN": "bootctl",
+                "BEONUX_UPGRADE_BIN": "upgrade", "BEONUX_BLESS_BIN": "bless"}
+
     def window(self, *words, language="en_GB.UTF-8", typed="", **more):
         """Run the window. Its files, its programs and its language are ours."""
-        env = {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "ROOT": str(self.root), "OFFER": "0.0.2", "TRIAL": "yes", "LC_ALL": language,
-               "BEONUX_EFI_DIR": str(self.root), "BEONUX_NO_SUDO": "1", "BEONUX_BOOTCTL_BIN": "bootctl",
-               "BEONUX_UPGRADE_BIN": "upgrade", "BEONUX_BLESS_BIN": "bless", **more}
-        return subprocess.run(["bash", WRAPPER, *words], env=env, input=typed, capture_output=True, text=True, check=False)
+        return subprocess.run(["bash", WRAPPER, *words], env={**self.surroundings(language), **more}, input=typed, capture_output=True, text=True, check=False)
 
     def log(self):
         """What the stand-ins were asked to change."""
@@ -158,6 +161,29 @@ class TestUpdateRefusals(unittest.TestCase):
         for typed in ("1\n", "2\n", "3\n", "5\n", "4\n", "\n", ""):
             self.assertEqual(self.window("--dry-run", "--efi", str(self.root), typed=typed).returncode, 0)
         self.assertEqual(self.log(), before)
+
+    def test_the_window_stays_open_until_the_answer_was_read(self):
+        """On a real terminal: it has the name of the app, says that it works, and closes at Return."""
+        close, fermer = "Press Return to close this window.", "Appuyez sur Entrée pour fermer cette fenêtre."
+        for typed, language, words, code in (
+            ("1", "en_GB.UTF-8", ("\x1b]2;Software Update\a", "Getting the update.", "Version 0.0.2 is ready.", close), 0),
+            ("2", "en_GB.UTF-8", ("This version is kept.", close), 0),
+            ("9", "fr_FR.UTF-8", ("\x1b]2;Mise à jour logicielle\a", "Tapez un numéro de 1 à 5.", fermer), 1),
+        ):
+            with self.subTest(typed=typed):
+                ours, theirs = os.openpty()
+                self.addCleanup(os.close, ours)
+                with subprocess.Popen(["bash", WRAPPER], env=self.surroundings(language), stdin=theirs, stdout=theirs, stderr=theirs) as window:
+                    os.close(theirs)
+                    os.write(ours, f"{typed}\n".encode())
+                    shown = b""
+                    while words[-1].encode() not in shown:
+                        shown += os.read(ours, 4096)
+                    self.assertIsNone(window.poll())
+                    os.write(ours, b"\n")
+                    self.assertEqual(window.wait(10), code)
+                for text in words:
+                    self.assertIn(text, shown.decode())
 
     def test_an_unknown_word_shows_the_help(self):
         """And the help alone is no error."""
