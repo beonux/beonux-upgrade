@@ -11,6 +11,9 @@ const SYSUPDATE_CANDIDATES: &[&str] = &[
     "/usr/bin/systemd-sysupdate",
 ];
 
+/// How `systemd-sysupdate check-new --json=short` says that there is no newer version.
+pub(crate) const NOTHING_NEW: &str = "\"available\":null";
+
 /// Locate the `systemd-sysupdate` binary using `ops`.
 pub fn find_sysupdate_bin_with(ops: &dyn SystemOps) -> Option<&'static str> {
     SYSUPDATE_CANDIDATES
@@ -35,7 +38,8 @@ pub fn run_sysupdate_with(
         return Ok(format!("[dry-run] {bin} {}", args.join(" ")));
     }
     let res = ops.exec(bin, args)?;
-    if res.success {
+    // "Nothing new" ends with the same exit status as a failure. Only the JSON answer tells them apart.
+    if res.success || res.stdout.contains(NOTHING_NEW) {
         Ok(res.stdout)
     } else {
         let msg = if res.stderr.is_empty() {
@@ -90,4 +94,45 @@ pub fn trigger_reboot_with(ops: &dyn SystemOps, dry_run: bool) -> Result<String,
 /// Trigger a clean system reboot on the live host.
 pub fn trigger_reboot(dry_run: bool) -> Result<String, String> {
     trigger_reboot_with(&HostOps, dry_run)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::runtime::CmdResult;
+    use crate::tests::{run_mock, temp_dir, MockOps};
+
+    #[test]
+    fn a_computer_without_a_newer_version_is_up_to_date() {
+        let dir = temp_dir("nothing-new");
+        let mut ops = MockOps::new(&dir);
+        let mut check = |answer: CmdResult, words: &[&str]| {
+            let bin = "/usr/lib/systemd/systemd-sysupdate";
+            ops.set_cmd(bin, &["check-new", "--json=short"], Ok(answer));
+            run_mock(&ops, words)
+        };
+        let answer = |stdout: &str, stderr: &str| CmdResult {
+            success: false,
+            stdout: stdout.to_string(),
+            stderr: stderr.to_string(),
+        };
+        // systemd 263 ends with status 1 in all three cases.
+        let nothing = || answer("{\"available\":null}", "Determining available update sets…");
+        let (code, said, _) = check(nothing(), &["beonux-upgrade", "check"]);
+        assert_eq!((code, said.contains("is up to date")), (0, true), "{said}");
+        let (code, said, _) = check(nothing(), &["beonux-upgrade", "check", "--json"]);
+        assert_eq!((code, said.trim()), (0, "{\"available\":null}"));
+        let offline = answer("", "'(sd-pull)' failed with exit status 1.");
+        let (code, said, why) = check(offline, &["beonux-upgrade", "check"]);
+        assert_eq!(
+            (code, said.as_str(), why.contains("sd-pull")),
+            (1, "", true)
+        );
+        let mut strange = answer("[]", "");
+        strange.success = true;
+        let (code, said, why) = check(strange, &["beonux-upgrade", "check"]);
+        assert_eq!(
+            (code, said.as_str(), why.contains("unknown answer")),
+            (1, "", true)
+        );
+    }
 }

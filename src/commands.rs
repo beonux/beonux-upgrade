@@ -9,7 +9,9 @@ use crate::recovery::{inspect_recovery, upgrade_recovery_from_file};
 use crate::runtime::SystemOps;
 use crate::second_signature::{keep_only_listed, signed_list, Refusal};
 use crate::slots::{discover_slots, select_rollback_slot};
-use crate::sysupdate::{run_sysupdate_with, set_boot_default_with, trigger_reboot_with};
+use crate::sysupdate::{
+    run_sysupdate_with, set_boot_default_with, trigger_reboot_with, NOTHING_NEW,
+};
 use crate::trial::watch;
 use crate::version::{json_escape, parse_os_release, ReleaseChannel};
 use std::io::Write;
@@ -153,6 +155,28 @@ fn json_text<'a>(answer: &'a str, field: &str) -> &'a str {
     after.split('"').next().unwrap_or_default()
 }
 
+/// What a person reads about the version in the answer. A version that failed here is not offered again.
+fn offer(ops: &dyn SystemOps, answer: &str) -> Result<String, String> {
+    if answer.is_empty() || answer.contains(NOTHING_NEW) {
+        return Ok(String::new());
+    }
+    let candidate = json_text(answer, "available");
+    if candidate.is_empty() {
+        return Err(format!(
+            "systemd-sysupdate gave an unknown answer: {answer}"
+        ));
+    }
+    let failed = refused_offer(ops, &read_os_meta(ops).2, candidate);
+    Ok(failed.map_or_else(|| candidate.to_string(), |failed| sentence(&failed)))
+}
+
+/// The same for a program: the answer as it came, without a version that failed here.
+fn offer_json(ops: &dyn SystemOps, answer: String) -> String {
+    let candidate = json_text(&answer, "available");
+    let failed = refused_offer(ops, &read_os_meta(ops).2, candidate);
+    failed.map_or(answer, |_| format!("{{{NOTHING_NEW}}}"))
+}
+
 pub(crate) fn run_check<W: Write, E: Write>(
     ops: &dyn SystemOps,
     channel: ReleaseChannel,
@@ -161,31 +185,20 @@ pub(crate) fn run_check<W: Write, E: Write>(
     stdout: &mut W,
     stderr: &mut E,
 ) -> u8 {
-    let mut args = vec!["check-new"];
-    if json {
-        args.push("--json=short");
-    }
-    match run_sysupdate_with(ops, &args, dry_run) {
-        Ok(out) if out.is_empty() => {
-            let _ = writeln!(
-                stdout,
-                "Channel '{}' checked: system is up to date.",
-                channel.as_str()
-            );
+    let answer = run_sysupdate_with(ops, &["check-new", "--json=short"], dry_run);
+    let said = answer.and_then(|answer| match (dry_run, json) {
+        (true, _) => Ok(answer),
+        (false, true) => Ok(offer_json(ops, answer)),
+        (false, false) => offer(ops, &answer),
+    });
+    match said {
+        Ok(said) if said.is_empty() => {
+            let channel = channel.as_str();
+            let _ = writeln!(stdout, "Channel '{channel}' checked: system is up to date.");
             0
         },
-        Ok(out) => {
-            let candidate = if json {
-                json_text(&out, "available")
-            } else {
-                out.as_str()
-            };
-            let running = read_os_meta(ops).2;
-            match refused_offer(ops, &running, candidate) {
-                Some(_) if json => print_output(stdout, "{\"available\":null}"),
-                Some(failed) => print_output(stdout, &sentence(&failed)),
-                None => print_output(stdout, &out),
-            }
+        Ok(said) => {
+            print_output(stdout, &said);
             0
         },
         Err(err) => fail(stderr, "check", &err),

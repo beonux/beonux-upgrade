@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [0.0.1] - 2026-12-20
 
+- The update window stays open until Return is pressed, so that its answer can be read. It says that it is working, and to restart after going back.
+- `check` says that the system is up to date when there is nothing new. It took that for a failure, as `systemd-sysupdate` ends both the same way.
 - A check for functions that are hard to read (`make complexity`), of every Rust and Python file. What is over a limit today may not get worse.
 - Keep an older version that was started by hand. `beonux-update --keep` stopped there, as it had passed its trial long ago, and
   the broken version started again.

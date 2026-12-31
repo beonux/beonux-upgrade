@@ -48,12 +48,14 @@ french() {
         'Your files stay as they are. An app may not read files that its newer version has changed.') printf '%s' "Vos fichiers restent tels quels. Une app peut ne pas lire les fichiers que sa version plus récente a modifiés." ;;
         '[ERROR] %s binary not found.') printf '%s' "[ERREUR] Le programme %s est introuvable." ;;
         '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.') printf '%s' "[ERREUR] Le programme %s est introuvable : la mise à jour ne peut pas être essayée." ;;
+        '[ERROR] The search for an update did not work. Nothing was changed. Try again later.') printf '%s' "[ERREUR] La recherche de mise à jour n’a pas fonctionné. Rien n’a été modifié. Réessayez plus tard." ;;
         '[ERROR] No update was found. Nothing was changed.') printf '%s' "[ERREUR] Aucune mise à jour trouvée. Rien n’a été modifié." ;;
         '[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.') printf '%s' "[ERREUR] La version actuelle n’est pas encore gardée : aucun retour ne serait possible. Gardez-la d’abord. Rien n’a été modifié." ;;
         '[ERROR] The way back to this version could not be made sure. The update was not installed.') printf '%s' "[ERREUR] Le retour à cette version n’a pas pu être assuré. La mise à jour n’a pas été installée." ;;
         '[ERROR] The second signature of this update is not right. The update was not installed.') printf '%s' "[ERREUR] La seconde signature de cette mise à jour n’est pas valable. La mise à jour n’a pas été installée." ;;
         '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.') printf '%s' "[ERREUR] Les signatures de cette mise à jour n’ont pas pu être téléchargées. La mise à jour n’a pas été installée. Réessayez plus tard." ;;
         'Getting the update. This can take some minutes. Keep this window open.') printf '%s' "Téléchargement de la mise à jour. Cela peut prendre quelques minutes. Laissez cette fenêtre ouverte." ;;
+        'The version before starts from now on. Restart to use it.') printf '%s' "La version précédente démarre désormais. Redémarrez pour l’utiliser." ;;
         'Press Return to close this window.') printf '%s' "Appuyez sur Entrée pour fermer cette fenêtre." ;;
         'Version %s is ready. Restart to try it.') printf '%s' "La version %s est prête. Redémarrez pour l’essayer." ;;
         'If you do not keep it there, the computer returns to this version at the restart after it.') printf '%s' "Si vous ne la gardez pas, l’ordinateur revient à la version actuelle au redémarrage suivant." ;;
@@ -212,7 +214,10 @@ case "$MODE" in
             say '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.' "${BOOTCTL_BIN}" >&2
             exit 1
         fi
-        VERSION="$(run_priv "$UPGRADE_BIN" check)"
+        if ! VERSION="$(run_priv "$UPGRADE_BIN" check)"; then
+            say '[ERROR] The search for an update did not work. Nothing was changed. Try again later.' >&2
+            exit 1
+        fi
         if [[ ! "$VERSION" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
             say '[ERROR] No update was found. Nothing was changed.' >&2
             exit 1
@@ -288,6 +293,7 @@ case "$MODE" in
             exit 0
         fi
         run_priv "$UPGRADE_BIN" rollback
+        say 'The version before starts from now on. Restart to use it.'
         exit 0
         ;;
 esac
