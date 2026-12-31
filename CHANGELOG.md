@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 - The comparison with other systems is written anew. It had old names of partitions and compared nothing.
 - The text of a release has the layout of the organisation: highlights, changes, checksums.
 - Every command on the pages is held against the help of the programs, so none of them can get old unseen.
+- Before the first release, the update window says that there are no updates yet, where it showed ten technical lines. `beonux-upgrade check` ends with status 5 then; `check --json` is as before.
 - `beonux-upgrade parts` prints the list of everything that the newest version is made of, once both signatures and the checksum are right. System Settings asks for it when a person looks for a newer list.
 - bash, fish and zsh offer the commands and options of both programs on Tab.
 - [VERIFYING.md](docs/VERIFYING.md) shows how to check a signature, with the keys in `KEYS.asc`. A job builds the development container from nothing and runs every test in it.

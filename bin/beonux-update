@@ -50,6 +50,7 @@ french() {
         '[ERROR] %s binary not found.') printf '%s' "[ERREUR] Le programme %s est introuvable." ;;
         '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.') printf '%s' "[ERREUR] Le programme %s est introuvable : la mise à jour ne peut pas être essayée." ;;
         '[ERROR] The search for an update did not work. Nothing was changed. Try again later.') printf '%s' "[ERREUR] La recherche de mise à jour n’a pas fonctionné. Rien n’a été modifié. Réessayez plus tard." ;;
+        'There are no updates yet. Nothing was changed.') printf '%s' "Il n’y a pas encore de mise à jour. Rien n’a été modifié." ;;
         '[ERROR] No update was found. Nothing was changed.') printf '%s' "[ERREUR] Aucune mise à jour trouvée. Rien n’a été modifié." ;;
         '[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.') printf '%s' "[ERREUR] La version actuelle n’est pas encore gardée : aucun retour ne serait possible. Gardez-la d’abord. Rien n’a été modifié." ;;
         '[ERROR] The way back to this version could not be made sure. The update was not installed.') printf '%s' "[ERREUR] Le retour à cette version n’a pas pu être assuré. La mise à jour n’a pas été installée." ;;
@@ -216,7 +217,12 @@ case "$MODE" in
             say '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.' "${BOOTCTL_BIN}" >&2
             exit 1
         fi
-        if ! VERSION="$(run_priv "$UPGRADE_BIN" check)"; then
+        status=0
+        VERSION="$(run_priv "$UPGRADE_BIN" check)" || status=$?
+        if [ "$status" -eq 5 ]; then
+            say 'There are no updates yet. Nothing was changed.'
+            exit 0
+        elif [ "$status" -ne 0 ]; then
             say '[ERROR] The search for an update did not work. Nothing was changed. Try again later.' >&2
             exit 1
         fi

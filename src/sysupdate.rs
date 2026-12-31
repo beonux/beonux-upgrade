@@ -14,6 +14,9 @@ const SYSUPDATE_CANDIDATES: &[&str] = &[
 /// How `systemd-sysupdate check-new --json=short` says that there is no newer version.
 pub(crate) const NOTHING_NEW: &str = "\"available\":null";
 
+/// How systemd says that the server has no such file. Before the first release that is no fault.
+pub(crate) const NOT_THERE: &str = "failed with code 404";
+
 /// Locate the `systemd-sysupdate` binary using `ops`.
 pub fn find_sysupdate_bin_with(ops: &dyn SystemOps) -> Option<&'static str> {
     SYSUPDATE_CANDIDATES
@@ -127,6 +130,18 @@ mod tests {
             (code, said.as_str(), why.contains("sd-pull")),
             (1, "", true)
         );
+        let none = || {
+            let address = "https://example.org/SHA256SUMS";
+            let lines =
+                format!("Pulling.\nHTTP request to {address} failed with code 404.\nExiting.");
+            answer("", &lines)
+        };
+        let (code, said, why) = check(none(), &["beonux-upgrade", "check"]);
+        assert_eq!((code, said.as_str()), (5, ""));
+        assert_eq!(why, "beonux-upgrade check: nothing is released yet\n");
+        // A program gets the whole reason, as before.
+        let (code, _, why) = check(none(), &["beonux-upgrade", "check", "--json"]);
+        assert_eq!((code, why.contains("code 404")), (1, true));
         let mut strange = answer("[]", "");
         strange.success = true;
         let (code, said, why) = check(strange, &["beonux-upgrade", "check"]);

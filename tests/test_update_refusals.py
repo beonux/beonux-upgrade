@@ -13,7 +13,7 @@ NOW, NEXT = "beonux_0.0.1.efi", "beonux_0.0.2.efi"
 # Stand-ins for the programs of the system. Each writes down what it was asked to change.
 PROGRAMS = {
     "bootctl": 'if [ "$1" = list ]; then cat "$ROOT/entries"; else echo "bootctl $*" >> "$ROOT/log"; fi',
-    "upgrade": 'case "$1" in check) [ "$OFFER" != offline ] || exit 1; echo "$OFFER";; *) echo "upgrade $*" >> "$ROOT/log";; esac',
+    "upgrade": 'case "$1" in check) [ "$OFFER" != offline ] || exit 1; [ "$OFFER" != unreleased ] || exit 5; echo "$OFFER";; *) echo "upgrade $*" >> "$ROOT/log";; esac',
     # Like the real one, it refuses "good" when the version that runs is not on trial.
     "bless": 'case "$1 $TRIAL" in "status no") echo clean;; status*) echo indeterminate;; "good no") exit 1;; *) echo "bless $*" >> "$ROOT/log";; esac',
     "sudo": 'echo "sudo $1" >> "$ROOT/log"; exec "$@"',
@@ -85,6 +85,7 @@ class TestUpdateRefusals(unittest.TestCase):
         for offer in ("", "none", "$(id)"):
             self.told("[ERROR] No update was found. Nothing was changed.", "--try-once", OFFER=offer)
         self.told("[ERROR] The search for an update did not work. Nothing was changed. Try again later.", "--try-once", OFFER="offline")
+        self.told("There are no updates yet. Nothing was changed.", "--try-once", code=0, OFFER="unreleased")
         self.assertEqual(self.log(), [])
 
     def test_no_update_is_tried_without_a_way_back(self):

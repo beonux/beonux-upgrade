@@ -10,7 +10,7 @@ use crate::runtime::SystemOps;
 use crate::second_signature::{keep_only_listed, signed_list, Refusal};
 use crate::slots::{discover_slots, select_rollback_slot};
 use crate::sysupdate::{
-    run_sysupdate_with, set_boot_default_with, trigger_reboot_with, NOTHING_NEW,
+    run_sysupdate_with, set_boot_default_with, trigger_reboot_with, NOTHING_NEW, NOT_THERE,
 };
 use crate::trial::watch;
 use crate::version::{json_escape, parse_os_release};
@@ -180,8 +180,17 @@ pub(crate) fn run_check<W: Write, E: Write>(
             print_output(stdout, &said);
             0
         },
-        Err(err) => fail(stderr, "check", &err),
+        Err(err) => fail_check(stderr, json, &err),
     }
+}
+
+/// Says why nothing was found. Before the first release a person needs no technical lines.
+fn fail_check<E: Write>(stderr: &mut E, json: bool, err: &str) -> u8 {
+    if json || !err.contains(NOT_THERE) {
+        return fail(stderr, "check", err);
+    }
+    fail(stderr, "check", "nothing is released yet");
+    5
 }
 
 pub(crate) fn run_apply<W: Write, E: Write>(
