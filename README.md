@@ -234,13 +234,13 @@ Report a weakness [privately](SECURITY.md); you get an answer within 14 days.
 
 ## Documentation
 
-- [User manual](docs/USER-MANUAL.md)
+- [User manual](docs/USER-MANUAL.md). Its page in the Beonux handbook is prepared and has no address yet.
 - [Architecture](docs/ARCHITECTURE.md), and [decisions](docs/adr)
 - [Packaging, for distributions](docs/PACKAGING.md)
 - [Dependencies, each with its reason](docs/DEPENDENCIES.md)
 - [The guide for developers](DEVELOPMENT.md), and [the plan](docs/IMPLEMENTATION-PLAN.md)
 - [How to contribute](CONTRIBUTING.md), and [where to ask](SUPPORT.md)
-- [Beonux handbook](https://wiki.beonux.com/)
+- [Beonux organisation](https://github.com/beonux)
 
 ---
 

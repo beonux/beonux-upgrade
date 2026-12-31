@@ -90,6 +90,7 @@ verify-prefix:
 		python3 -I scripts/check_manual.py man/beonux-update.8 "$$stage$(PREFIX)/bin/beonux-update" && \
 		python3 -I scripts/check_completions.py "$$stage$(PREFIX)/bin/beonux-upgrade" && \
 		python3 -I scripts/check_completions.py "$$stage$(PREFIX)/bin/beonux-update" && \
+		python3 -I scripts/check_snippets.py "beonux-upgrade=$$stage$(PREFIX)/bin/beonux-upgrade --help" "beonux-update=$$stage$(PREFIX)/bin/beonux-update --help" && \
 		$(MAKE) --no-print-directory uninstall DESTDIR="$$stage" && \
 		{ test -z "$$(find "$$stage" -type f)" || { echo "uninstall leaves files behind" >&2; exit 1; }; }
 
