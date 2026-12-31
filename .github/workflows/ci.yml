@@ -40,8 +40,8 @@ jobs:
         with:
           toolchain: stable
           components: clippy, llvm-tools-preview
-      - name: What the check of the manual pages needs
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends groff
+      - name: What the checks of the manual pages and the completions need
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fish groff zsh
       - run: shellcheck bin/beonux-update scripts/*.sh
       - name: Run repository checks
         run: make test && make coverage && make bench

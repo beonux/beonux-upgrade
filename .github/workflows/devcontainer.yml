@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Builds the development container from nothing and runs every test in it, so that it works for whoever comes new.
+name: Development container
+
+on:
+  push:
+    branches: ["main", "feat/*", "night/*"]
+    paths:
+      - ".devcontainer/**"
+      - ".github/workflows/devcontainer.yml"
+      - "Makefile"
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: devcontainer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: make test in the container
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag work .devcontainer
+      - name: Run every test, in a copy that belongs to the person in the container
+        run: |
+          docker run --rm --volume "$PWD:/from:ro" work bash -euc \
+            'cp -r /from ~/work && cd ~/work && make test'

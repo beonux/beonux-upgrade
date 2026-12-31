@@ -1,0 +1,15 @@
+#compdef beonux-update
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+_arguments \
+    '--about[Show what this version is made of]' \
+    '--try-once[Install a version and start it once]' \
+    '--keep[Keep the version that runs]' \
+    '--return-previous[Start the version before from now on]' \
+    '--efi[The folder of the start partition]:folder:_files -/' \
+    '--dry-run[Say what would be done]' \
+    '--help[Show the help]' \
+    '-h[Show the help]' \
+    '--version[Show the version]' \
+    '-V[Show the version]' \
+    && return 0

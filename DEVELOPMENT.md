@@ -10,7 +10,7 @@
 | `cargo deny --all-features check` | Known faults, licences and sources of what we use | cargo-deny 0.20.2 |
 | `make install DESTDIR=…`, `make uninstall DESTDIR=…` | Puts the files where a package has them, and takes them away. `PREFIX` is `/usr/local` unless you name another | |
 
-`.devcontainer/` has all of this. No test touches the disk, the firmware or the start menu of your computer: the programs of the system are stand-ins. Whether an update works on a whole computer is tested in beonux-core, with a virtual one.
+`.devcontainer/` has all of this. A job on GitHub builds it from nothing and runs `make test` in it. No test touches the disk, the firmware or the start menu of your computer: the programs of the system are stand-ins. Whether an update works on a whole computer is tested in beonux-core, with a virtual one.
 
 `bin/beonux-update` is also in beonux-core, and both copies have to be the same.
 

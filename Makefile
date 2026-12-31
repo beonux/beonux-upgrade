@@ -51,6 +51,12 @@ install: build
 	@install -Dm755 bin/beonux-update "$(BASE)/bin/beonux-update"
 	@install -Dm644 -t "$(BASE)/share/man/man8" man/beonux-upgrade.8 man/beonux-update.8
 	@install -Dm644 -t "$(BASE)/share/licenses/beonux-upgrade" LICENSES/MIT.txt LICENSES/Apache-2.0.txt
+	@install -Dm644 completions/beonux-upgrade.bash "$(BASE)/share/bash-completion/completions/beonux-upgrade"
+	@install -Dm644 completions/beonux-upgrade.fish "$(BASE)/share/fish/vendor_completions.d/beonux-upgrade.fish"
+	@install -Dm644 completions/_beonux-upgrade "$(BASE)/share/zsh/site-functions/_beonux-upgrade"
+	@install -Dm644 completions/beonux-update.bash "$(BASE)/share/bash-completion/completions/beonux-update"
+	@install -Dm644 completions/beonux-update.fish "$(BASE)/share/fish/vendor_completions.d/beonux-update.fish"
+	@install -Dm644 completions/_beonux-update "$(BASE)/share/zsh/site-functions/_beonux-update"
 	@install -Dm644 -t "$(UNITS)" $(addprefix systemd/system/,$(OWN_UNITS))
 	@sed -i 's|/usr/bin/beonux-upgrade|$(PREFIX)/bin/beonux-upgrade|g' $(foreach unit,$(OWN_UNITS),"$(UNITS)/$(unit)")
 	@install -Dm644 -t "$(DESTDIR)/usr/lib/sysupdate.d" systemd/sysupdate.d/*.transfer
@@ -58,7 +64,13 @@ install: build
 
 # Takes away what `make install` has put there, and no file of anybody else.
 uninstall:
-	@rm -f "$(BASE)/bin/beonux-upgrade" "$(BASE)/bin/beonux-update" \
+	@rm -f "$(BASE)/share/bash-completion/completions/beonux-upgrade" \
+		"$(BASE)/share/fish/vendor_completions.d/beonux-upgrade.fish" \
+		"$(BASE)/share/zsh/site-functions/_beonux-upgrade" \
+		"$(BASE)/share/bash-completion/completions/beonux-update" \
+		"$(BASE)/share/fish/vendor_completions.d/beonux-update.fish" \
+		"$(BASE)/share/zsh/site-functions/_beonux-update" \
+		"$(BASE)/bin/beonux-upgrade" "$(BASE)/bin/beonux-update" \
 		"$(BASE)/share/man/man8/beonux-upgrade.8" "$(BASE)/share/man/man8/beonux-update.8" \
 		"$(BASE)/share/licenses/beonux-upgrade/MIT.txt" "$(BASE)/share/licenses/beonux-upgrade/Apache-2.0.txt" \
 		$(foreach unit,$(OWN_UNITS),"$(UNITS)/$(unit)") \
@@ -76,6 +88,8 @@ verify-prefix:
 		python3 -I scripts/check_install.py "$$stage" "$(PREFIX)" && \
 		python3 -I scripts/check_manual.py man/beonux-upgrade.8 "$$stage$(PREFIX)/bin/beonux-upgrade" && \
 		python3 -I scripts/check_manual.py man/beonux-update.8 "$$stage$(PREFIX)/bin/beonux-update" && \
+		python3 -I scripts/check_completions.py "$$stage$(PREFIX)/bin/beonux-upgrade" && \
+		python3 -I scripts/check_completions.py "$$stage$(PREFIX)/bin/beonux-update" && \
 		$(MAKE) --no-print-directory uninstall DESTDIR="$$stage" && \
 		{ test -z "$$(find "$$stage" -type f)" || { echo "uninstall leaves files behind" >&2; exit 1; }; }
 

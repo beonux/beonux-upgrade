@@ -1,0 +1,27 @@
+#compdef beonux-upgrade
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+local -a commands=(
+    'status:Show the versions on the disk'
+    'check:Look for a newer version'
+    'apply:Install a newer version beside this one'
+    'rollback:Start the version before from now on'
+    'recovery:Show or replace the recovery system'
+    'verify:Show how well this computer has started'
+    'health:Say whether the new version may be kept'
+    'note:Remember a version that did not pass'
+    'clean:Remove what is left of old versions'
+)
+_arguments \
+    '--json[Answer in JSON]' \
+    '--dry-run[Say what would be done]' \
+    '--reboot[Restart when it is done]' \
+    '--source[The new recovery system]:file:_files' \
+    '--sha256[Its checksum]:value: ' \
+    '--version[Show the version, or name one]' \
+    '-V[Show the version, or name one]' \
+    '--help[Show the help]' \
+    '-h[Show the help]' \
+    '1:command:{_describe command commands}' \
+    '2:for the recovery system:(status upgrade)' \
+    && return 0

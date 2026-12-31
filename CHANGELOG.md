@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [0.0.1] - 2026-12-20
 
+- bash, fish and zsh offer the commands and options of both programs on Tab.
+- [VERIFYING.md](docs/VERIFYING.md) shows how to check a signature, with the keys in `KEYS.asc`. A job builds the development container from nothing and runs every test in it.
 - A manual page for `beonux-upgrade` and for `beonux-update`, compared with what `--help` says. `beonux-update --version` works.
 - `check --channel` is gone. It changed one word of the answer and nothing else: there is one place for updates.
 - `make install` writes its prefix into the services, which only knew `/usr`. `make uninstall`, a recipe for Arch Linux that is tried in a clean container, and a trial of a release.

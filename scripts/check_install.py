@@ -16,6 +16,12 @@ UNDER_PREFIX = {
     "share/licenses/beonux-upgrade/Apache-2.0.txt",
     "share/licenses/beonux-upgrade/MIT.txt",
     "share/man/man8/beonux-update.8",
+    "share/bash-completion/completions/beonux-upgrade",
+    "share/fish/vendor_completions.d/beonux-upgrade.fish",
+    "share/zsh/site-functions/_beonux-upgrade",
+    "share/bash-completion/completions/beonux-update",
+    "share/fish/vendor_completions.d/beonux-update.fish",
+    "share/zsh/site-functions/_beonux-update",
     "share/man/man8/beonux-upgrade.8",
 }
 # systemd looks for these only here.
