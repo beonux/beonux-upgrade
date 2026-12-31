@@ -74,6 +74,8 @@ class TestObservabilityAndSupplyChain(unittest.TestCase):
             self.assertEqual(sbom.main(["--output", str(out_path)]), 0)
             loaded = json.loads(out_path.read_text(encoding="utf-8"))
             self.assertEqual(loaded["spdxVersion"], "SPDX-2.3")
+            with mock.patch.object(sbom.shutil, "which", return_value=None):
+                self.assertEqual(sbom.names_from_git(tmp), [])
 
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):

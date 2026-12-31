@@ -62,23 +62,24 @@ def file_faults(path: Path, folder: Path, named: set[Path]) -> list[str]:
     return [] if REASON.search(text) else [f"{short}: does not say why it is right"]
 
 
-def main(names: list[str]) -> int:
-    """Say each fault, and fail when there is one."""
-    folder = Path.cwd().resolve()
-    named = {folder / name for name in names}
+def rust_files(folder: Path) -> list[Path]:
+    """Every Rust file that git knows and that is still there."""
     listed = subprocess.run(
         ["git", "ls-files", "-z", "*.rs"], check=True, stdout=subprocess.PIPE
     )
     files = [folder / name for name in listed.stdout.decode().split("\0") if name]
-    faults = [
-        f for package in packages(folder) for f in root_faults(package, folder, named)
-    ]
-    faults += [
-        f for path in files if path.exists() for f in file_faults(path, folder, named)
-    ]
-    faults += [
-        f"{file}: is named, and is not there" for file in named if not file.exists()
-    ]
+    return [path for path in files if path.exists()]
+
+
+def main(names: list[str]) -> int:
+    """Say each fault, and fail when there is one."""
+    folder = Path.cwd().resolve()
+    named = {folder / name for name in names}
+    faults = [f"{file}: is named, and is not there" for file in named if not file.exists()]
+    for package in packages(folder):
+        faults += root_faults(package, folder, named)
+    for path in rust_files(folder):
+        faults += file_faults(path, folder, named)
     print(
         "\n".join(sorted(faults)) or f"unsafe code: {len(named)} named files, no other"
     )

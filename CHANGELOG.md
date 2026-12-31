@@ -4,6 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [0.0.1] - 2026-12-20
 
+- A check for functions that are hard to read (`make complexity`), of every Rust and Python file. What is over a limit today may not get worse.
 - Keep an older version that was started by hand. `beonux-update --keep` stopped there, as it had passed its trial long ago, and
   the broken version started again.
 - Each benchmark has a limit, and one that is too slow fails the checks.

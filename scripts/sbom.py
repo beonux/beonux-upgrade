@@ -16,25 +16,25 @@ REPO_NAME = "beonux-upgrade"
 NAMESPACE_BASE = "https://beonux.org/spdx"
 
 
+def names_from_git(root: Path) -> list[str]:
+    """The names that git knows. None without git, or outside a repository."""
+    git_bin = shutil.which("git")
+    if not git_bin:
+        return []
+    res = subprocess.run(  # noqa: S603
+        [git_bin, "-C", str(root), "ls-files", "-z"],
+        capture_output=True,
+        check=False,
+    )
+    said = "" if res.returncode else res.stdout.decode("utf-8")
+    return [name for name in said.split("\0") if name]
+
+
 def list_tracked_files(root: Path) -> list[Path]:
     """Return sorted regular tracked files (falling back to tree scan)."""
-    git_bin = shutil.which("git")
-    if git_bin:
-        res = subprocess.run(  # noqa: S603
-            [git_bin, "-C", str(root), "ls-files", "-z"],
-            capture_output=True,
-            check=False,
-        )
-        if res.returncode == 0 and res.stdout:
-            rels = [p for p in res.stdout.decode("utf-8").split("\0") if p]
-            files = [root / r for r in sorted(rels) if (root / r).is_file()]
-            return [f for f in files if not f.is_symlink()]
-    out = [
-        p
-        for p in sorted(root.rglob("*"))
-        if p.is_file() and not p.is_symlink() and ".git" not in p.parts
-    ]
-    return out
+    files = [root / name for name in sorted(names_from_git(root))]
+    files = files or [path for path in sorted(root.rglob("*")) if ".git" not in path.parts]
+    return [path for path in files if path.is_file() and not path.is_symlink()]
 
 
 def sha256_file(path: Path) -> str:
