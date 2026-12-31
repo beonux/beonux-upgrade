@@ -19,6 +19,9 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
+/// What `systemd-sysupdate` calls a file that has not arrived whole. `systemd-boot` starts no file with a dot.
+const UNFINISHED: [&str; 2] = [".sysupdate.partial.", ".sysupdate.pending."];
+
 /// The names of all files in a folder.
 pub type Names = BTreeSet<OsString>;
 
@@ -121,6 +124,11 @@ impl Allowed<'_> {
             if !self.is_checked(&name, slot.as_ref(), before) {
                 continue;
             }
+            if is_unfinished(&name) {
+                // A download that broke off is no wrong signature. If it stays, nothing starts it.
+                let _ = fs::remove_file(folder.join(&name));
+                continue;
+            }
             match slot.filter(|slot| self.is_listed(slot, folder)) {
                 Some(slot) => has_arrived |= slot.version == version,
                 None => refused.push(delete(folder, &name)),
@@ -132,6 +140,11 @@ impl Allowed<'_> {
         let missing = format!("the start file of {version} did not arrive");
         has_arrived.then_some(()).ok_or(Refusal::Failed(missing))
     }
+}
+
+fn is_unfinished(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    UNFINISHED.iter().any(|start| name.starts_with(start))
 }
 
 /// Delete a start file that is not signed twice, and say so.

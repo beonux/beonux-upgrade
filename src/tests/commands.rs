@@ -190,23 +190,6 @@ fn looking_for_an_update_ends_as_systemd_does() {
 }
 
 #[test]
-fn an_update_restarts_only_when_it_is_installed() {
-    let dir = temp_dir("apply");
-    let mut ops = computer(&dir);
-    ops.set_cmd(SYSUPDATE, &["update", "0.0.3"], ok("updated"));
-    ops.set_cmd("systemctl", &["reboot"], ok(""));
-    let whole = "apply --version 0.0.3 --reboot";
-    ends(&ops, 0, &[whole, "apply --dry-run --reboot"]);
-    ops.set_cmd("systemctl", &["reboot"], fail("", "denied"));
-    ends(&ops, 1, &[whole]);
-    ops.set_cmd(SYSUPDATE, &["update"], Err("missing".into()));
-    ends(&ops, 1, &["apply"]);
-    ops.set_cmd(SYSUPDATE, &["update"], ok(""));
-    ends(&ops, 0, &["apply"]);
-    fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
 fn going_back_chooses_the_older_system_or_says_why_not() {
     let dir = temp_dir("back");
     let mut ops = computer(&dir);

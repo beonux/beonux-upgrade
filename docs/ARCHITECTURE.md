@@ -46,7 +46,7 @@ OpenPGP: the older signature, which systemd checks.
 
 ## Rules that hold
 
-1. Nothing is installed without both signatures, on an image that has the second key.
+1. Nothing is installed without both signatures. A system without the second key installs nothing.
 2. The way back starts an older version that has passed its trial, never a newer one. `beonux-decisions` decides that, and whether a version has passed. Its rules are proved there; the code here that reads the disk is tested.
 3. A version that failed here is not offered again.
 4. No program here listens on the network. Only `check` and `apply` ask a server.

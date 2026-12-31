@@ -38,7 +38,6 @@ the work, grey is what is written. A solid line is the way of the data.
 
 ## What this does not cover
 
-- **An image without the second key**, such as a development build, checks the first signature only.
 - **Whoever has root** can change the keys and the services.
 - **An old version offered again:** the signatures do not say how new a list is. A server that is held back can hide an update. It cannot install an older one as if it were new, as systemd-sysupdate compares the versions.
 - **Your files:** a newer app may write them in a way that the older one does not read. A backup is the answer to that.

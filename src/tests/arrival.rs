@@ -158,6 +158,10 @@ fn a_start_file_that_never_arrived_is_no_update() {
     desk.broken = "sysupdate";
     let (status, said) = desk.apply();
     assert_eq!((status, said.contains("it said no")), (1, true), "{said}");
+    desk.broken = "/usr/lib/systemd/systemd-sysupdate";
+    let (status, said) = desk.apply();
+    let words = "failed to execute";
+    assert_eq!((status, said.contains(words)), (1, true), "{said}");
 }
 
 #[test]
@@ -222,4 +226,57 @@ fn a_release_writes_its_version_in_one_way() {
     for version in STRANGE.iter().chain(&more) {
         assert!(!is_plain_version(version), "{version:?}");
     }
+}
+
+#[test]
+fn a_download_that_broke_off_is_no_wrong_signature() {
+    let desk = desk("partial", &SIGNED);
+    let entries = parse_sha256sums(&list(&SIGNED)).unwrap();
+    let before = names(&desk);
+    let allowed = Allowed {
+        image_id: "beonux-v3",
+        running: "0.0.2",
+        list: &entries,
+    };
+    for kind in ["partial", "pending"] {
+        let name = format!("efi/EFI/Linux/.sysupdate.{kind}.beonux-v3_0.0.3+3-0.efi");
+        desk.write(&name, "ne");
+        let done = allowed.keep_only_listed(&desk.efi_linux_dir(), &before, "0.0.3");
+        assert!(matches!(done, Err(Refusal::Failed(_))), "{done:?}");
+        assert_eq!(names(&desk), before);
+    }
+}
+
+#[test]
+fn an_image_without_the_second_key_installs_nothing() {
+    let mut desk = desk("keyless", &SIGNED);
+    fs::remove_file(desk.place("/usr/share/beonux/keys/update-key.pem")).unwrap();
+    desk.arrives = Some(("beonux-v3_9.0.0a+3-0.efi", "of somebody else"));
+    let (status, said) = desk.apply();
+    assert_eq!(status, 1, "{said}");
+    assert!(said.contains("no key for the second signature"), "{said}");
+    assert!(!has_begun(&desk));
+}
+
+#[test]
+fn an_update_restarts_only_when_it_is_installed() {
+    let mut desk = desk("restart", &SIGNED);
+    let whole = ["beonux-upgrade", "apply", "--version", "0.0.3", "--reboot"];
+    let has_restarted = |desk: &Desk| {
+        desk.asked
+            .borrow()
+            .contains(&"systemctl reboot".to_string())
+    };
+    assert_eq!(desk.run(&whole).0, 1);
+    assert_eq!(
+        desk.run(&["beonux-upgrade", "apply", "--dry-run", "--reboot"])
+            .0,
+        0
+    );
+    assert!(!has_restarted(&desk));
+    desk.arrives = Some(("beonux-v3_0.0.3+3-0.efi", "new"));
+    assert_eq!(desk.run(&whole).0, 0);
+    assert!(has_restarted(&desk));
+    desk.broken = "systemctl reboot";
+    assert_eq!(desk.run(&whole).0, 1);
 }

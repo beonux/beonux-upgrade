@@ -17,5 +17,5 @@ The list of an update has a second signature with ML-DSA-87 (FIPS 204), which op
 ## What follows
 
 - Both have to be right. A fault in one method is not enough to install a system.
-- An image without the second key checks only the first, which is meant for development.
+- An image without the second key installs nothing. Every image has it, also one for development.
 - The status 3 means a wrong signature and 4 one that did not arrive, so that a person is not frightened by a slow network.

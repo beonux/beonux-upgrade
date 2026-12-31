@@ -206,11 +206,11 @@ pub(crate) fn run_apply<W: Write, E: Write>(
     stderr: &mut E,
 ) -> u8 {
     // A dry run asks nobody and writes nothing, so it has nothing to check.
-    let list = if dry_run { Ok(None) } else { signed_list(ops) };
-    let done = list.and_then(|list| match list {
-        Some(list) => install_signed(ops, version, &list),
-        None => install(ops, version, dry_run).map(Some),
-    });
+    let done = if dry_run {
+        install(ops, version, true).map(Some)
+    } else {
+        signed_list(ops).and_then(|list| install_signed(ops, version, &list))
+    };
     match done {
         Ok(Some(said)) => {
             print_output(stdout, &said);

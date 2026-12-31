@@ -113,13 +113,12 @@ pub(crate) fn bring(
     run(ops, "bash", &args, &format!("{name} did not arrive"))
 }
 
-/// The list of files whose second signature is right, or `None` when this version has no key for one.
-pub fn signed_list(ops: &dyn SystemOps) -> Result<Option<Vec<ChecksumEntry>>, Refusal> {
-    let Some(key) = first_there(ops, KEYS) else {
-        return Ok(None);
-    };
+/// The list of files whose second signature is right. Every image has the key for it.
+pub fn signed_list(ops: &dyn SystemOps) -> Result<Vec<ChecksumEntry>, Refusal> {
+    let missing = "this version has no key for the second signature";
+    let key = first_there(ops, KEYS).ok_or_else(|| Refusal::Failed(missing.to_string()))?;
     fetch(ops).map_err(Refusal::NotFetched)?;
-    checked_list(ops, key).map(Some).map_err(Refusal::NotSigned)
+    checked_list(ops, key).map_err(Refusal::NotSigned)
 }
 
 /// The fetched list, once this key confirms its signature.
@@ -364,14 +363,6 @@ pub(crate) mod tests {
         out.clear();
         crate::execute_cli_with(["beonux-upgrade", "status"], &desk, &mut out, &mut err);
         assert!(!String::from_utf8(out).unwrap().contains("did not pass"));
-    }
-
-    #[test]
-    fn a_version_without_a_key_installs_with_one_signature() {
-        let desk = Desk::new("without");
-        fs::remove_file(desk.place(KEYS[1])).unwrap();
-        assert_eq!(desk.apply().0, 0);
-        assert!(!desk.asked.borrow().join("\n").contains("openssl"));
     }
 
     #[test]

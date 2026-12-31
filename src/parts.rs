@@ -13,11 +13,8 @@ use crate::version::{compare_versions, parse_os_release};
 use std::cmp::Ordering;
 use std::path::Path;
 
-/// The keys for the first signature, in the order that systemd looks.
-const RINGS: [&str; 2] = [
-    "/etc/systemd/import-pubring.gpg",
-    "/usr/lib/systemd/import-pubring.gpg",
-];
+/// The key for the first signature. Only ours is in this file, and systemd reads others beside it.
+const RING: &str = "/etc/systemd/import-pubring.gpg";
 /// How the one file ends that has the parts.
 const END: &str = ".inventory.json";
 /// The most bytes that such a file may have. The one of 0.0.1 has about one million.
@@ -94,9 +91,11 @@ fn missing(why: String) -> Without {
 
 /// Both signatures on the list of files.
 fn signed_twice(ops: &dyn SystemOps, sums: &str, first: &str, second: &str) -> Result<(), String> {
-    let ring = first_there(ops, RINGS).ok_or("this version has no key for the first signature")?;
+    if !ops.path_exists(Path::new(RING)) {
+        return Err("this version has no key for the first signature".to_string());
+    }
     let key = first_there(ops, KEYS).ok_or("this version has no key for the second signature")?;
-    let check = ["--keyring", ring, first, sums];
+    let check = ["--keyring", RING, first, sums];
     run(ops, "gpgv", &check, "the first signature is not right")?;
     confirm(ops, key, sums, second)
 }
@@ -135,7 +134,7 @@ mod tests {
     /// A computer to which this list of files and these parts arrive.
     fn desk(name: &str, sums: &str) -> Desk {
         let desk = Desk::new(&format!("parts-{name}"));
-        desk.write(RINGS[0], "ring");
+        desk.write(RING, "ring");
         desk.write("/run/parts/SHA256SUMS", sums);
         desk.write("/run/parts/parts.json", PARTS);
         desk
@@ -187,7 +186,7 @@ mod tests {
 
     #[test]
     fn a_version_without_a_key_gives_nothing_out() {
-        for key in [RINGS[0], KEYS[1]] {
+        for key in [RING, KEYS[1]] {
             let desk = desk("without", &list(&[(NAME, PARTS)]));
             fs::remove_file(desk.place(key)).unwrap();
             let (status, _, said) = asked(&desk);
