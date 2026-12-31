@@ -5,6 +5,8 @@ import ast
 import glob
 import os
 import re
+import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -71,9 +73,6 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
 
     def test_the_update_command_can_try_once_and_go_back(self):
         """Verify beonux-update supports --about, --try-once, strict --keep, and --return-previous."""
-        import subprocess
-        import tempfile
-
         upd = Path(ROOT, "bin/beonux-update")
         script_body = upd.read_text(encoding="utf-8")
         self.assertNotIn("--no-reboot", script_body, "beonux-upgrade apply does not accept --no-reboot")
@@ -89,7 +88,9 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             self.assertEqual(res.returncode, 0, f"{args}: {res.stderr}")
             self.assertIn(needle, res.stdout)
 
-        # What a person sees first is one sentence, not the state of the start files.
+    def test_the_first_words_of_the_update_command_are_plain(self):
+        """What a person sees first is one sentence, not the state of the start files."""
+        upd = Path(ROOT, "bin/beonux-update")
         with tempfile.TemporaryDirectory() as td:
             release = Path(td, "os-release")
             release.write_text('NAME="Beonux"\nVERSION="0.0.2 (Prodigy)"\nVERSION_ID=0.0.2\n', encoding="utf-8")
@@ -100,7 +101,9 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
                 self.assertIn(f"This computer runs {said}\n", res.stdout)
                 self.assertNotRegex(res.stdout, "(?i)slot|bless|oneshot|uki")
 
-        # --keep MUST fail cleanly on empty EFI / missing boot utilities (never false-positive 0)
+    def test_keep_fails_without_the_tools_of_the_boot(self):
+        """Never a success when nothing was kept."""
+        upd = Path(ROOT, "bin/beonux-update")
         with tempfile.TemporaryDirectory() as td:
             empty_efi = Path(td) / "efi"
             empty_efi.mkdir()
@@ -116,7 +119,11 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             )
             self.assertNotEqual(fail_res.returncode, 0)
 
-            # With mocked bootctl & systemd-bless-boot, --keep MUST pin the booted entry (not highest version)
+    def test_keep_takes_the_system_that_runs_and_not_the_newest(self):
+        """With stand-ins for bootctl and systemd-bless-boot."""
+        upd = Path(ROOT, "bin/beonux-update")
+        with tempfile.TemporaryDirectory() as td:
+            empty_efi = Path(td) / "efi"
             linux_dir = empty_efi / "EFI/Linux"
             loader_dir = empty_efi / "loader"
             linux_dir.mkdir(parents=True)
@@ -158,6 +165,8 @@ fi
             self.assertEqual(state_file.read_text(encoding="utf-8").strip(), "beonux_0.0.2.efi")
             self.assertIn("starts it from now on (beonux_0.0.2.efi)", ok_res.stdout)
 
+    def test_the_package_names_both_licences(self):
+        """The licence of the package is that of the files."""
         cargo_toml = Path(ROOT, "Cargo.toml").read_text(encoding="utf-8")
         self.assertIn('license = "MIT OR Apache-2.0"', cargo_toml)
 

@@ -33,9 +33,8 @@ fn bench<F: FnMut()>(name: &str, limit: f64, iterations: u32, mut f: F) -> bool 
     good
 }
 
-fn main() -> ExitCode {
-    let mut good = true;
-    println!("=== beonux-upgrade Native Rust Benchmarks ===");
+/// Checksums, and the list of files of a release.
+fn bench_downloads() -> bool {
     let payload_4k = vec![0xA5u8; 4096];
     let digest = "a".repeat(64);
     let manifest = format!(
@@ -44,13 +43,7 @@ fn main() -> ExitCode {
          {digest}  beonux-znver4_0.0.2.usr-verity.raw.zst\n\
          {digest}  beonux-znver4_0.0.2.usr-verity-sig.raw.zst\n"
     );
-    let os_rel = "NAME=\"beonux\"\nIMAGE_ID=beonux-znver4\nIMAGE_VERSION=0.0.1\n";
-    let ss_out = "tcp LISTEN 0 128 127.0.0.1:53 0.0.0.0:*\ntcp LISTEN 0 128 [::1]:631 [::]:*\n";
-    let slots: Vec<_> = ["beonux-znver4_0.0.1.efi", "beonux-znver4_0.0.2+3-0.efi"]
-        .iter()
-        .filter_map(|f| parse_uki_slot(f))
-        .collect();
-
+    let mut good = true;
     good &= bench("sha256_bytes (64 B)", 10_000.0, 50_000, || {
         black_box(sha256_bytes(black_box(
             b"beonux immutable workstation release",
@@ -66,6 +59,18 @@ fn main() -> ExitCode {
         let entries = parse_sha256sums(&manifest).unwrap();
         let _ = black_box(resolve_latest_bundle(&entries, "beonux-znver4"));
     });
+    good
+}
+
+/// Versions, and the systems on the disk.
+fn bench_systems() -> bool {
+    let os_rel = "NAME=\"beonux\"\nIMAGE_ID=beonux-znver4\nIMAGE_VERSION=0.0.1\n";
+    let slots: Vec<_> = ["beonux-znver4_0.0.1.efi", "beonux-znver4_0.0.2+3-0.efi"]
+        .iter()
+        .filter_map(|f| parse_uki_slot(f))
+        .collect();
+
+    let mut good = true;
     good &= bench("compare_versions (rollover)", 1300.0, 100_000, || {
         let _ = black_box(compare_versions(black_box("0.0.999"), black_box("0.1.0")));
     });
@@ -82,6 +87,13 @@ fn main() -> ExitCode {
             "0.0.2",
         ));
     });
+    good
+}
+
+/// What is read at each start and written for a person or a program.
+fn bench_words() -> bool {
+    let ss_out = "tcp LISTEN 0 128 127.0.0.1:53 0.0.0.0:*\ntcp LISTEN 0 128 [::1]:631 [::]:*\n";
+    let mut good = true;
     good &= bench("count_non_loopback_sockets", 1800.0, 50_000, || {
         black_box(count_non_loopback_sockets(black_box(ss_out)));
     });
@@ -98,7 +110,14 @@ fn main() -> ExitCode {
     good &= bench("json_escape", 800.0, 100_000, || {
         black_box(json_escape(black_box("beonux \"A/B\"\nverity")));
     });
-    if good {
+    good
+}
+
+fn main() -> ExitCode {
+    println!("=== beonux-upgrade Native Rust Benchmarks ===");
+    // Each group runs, also behind one that is too slow.
+    let groups = [bench_downloads(), bench_systems(), bench_words()];
+    if groups.iter().all(|good| *good) {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

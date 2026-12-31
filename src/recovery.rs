@@ -113,6 +113,17 @@ fn commit_recovery_files(
     Ok(())
 }
 
+/// The checksum of the new recovery system. An error when it is not the expected one.
+fn checked_hash(source: &Path, expected: Option<&str>) -> Result<String, String> {
+    let found = sha256_file(source).map_err(|e| format!("failed to hash source: {e}"))?;
+    match expected.map(str::to_ascii_lowercase) {
+        Some(wanted) if wanted != found => Err(format!(
+            "recovery source checksum mismatch: expected {wanted}, got {found}"
+        )),
+        _ => Ok(found),
+    }
+}
+
 /// Atomically upgrade the Beonux recovery partition from a local verified UKI/image file.
 pub fn upgrade_recovery_from_file(
     source: &Path,
@@ -125,17 +136,7 @@ pub fn upgrade_recovery_from_file(
         return Err("invalid recovery version string".to_string());
     }
 
-    let source_hash = sha256_file(source).map_err(|e| format!("failed to hash source: {e}"))?;
-
-    if let Some(exp) = expected_sha256 {
-        if source_hash != exp.to_ascii_lowercase() {
-            return Err(format!(
-                "recovery source checksum mismatch: expected {}, got {source_hash}",
-                exp.to_ascii_lowercase()
-            ));
-        }
-    }
-
+    let source_hash = checked_hash(source, expected_sha256)?;
     if dry_run {
         return Ok(source_hash);
     }

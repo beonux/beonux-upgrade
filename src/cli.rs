@@ -98,16 +98,12 @@ impl Command {
         let rest = &all[2..];
 
         match cmd.as_str() {
-            "status" => parse_flag("status", "--json", rest).map(|json| Self::Status { json }),
+            "status" | "verify" | "clean" | "vacuum" => parse_one_flag(cmd, rest),
             "check" | "check-update" => parse_check(rest),
             "apply" | "update" => parse_apply(rest),
             "rollback" => parse_rollback(rest),
             "recovery" => parse_recovery(rest).map(Self::Recovery),
-            "verify" => parse_flag("verify", "--json", rest).map(|json| Self::Verify { json }),
             "health" | "parts" | "note" => alone(cmd, rest),
-            "clean" | "vacuum" => {
-                parse_flag("clean", "--dry-run", rest).map(|dry_run| Self::Clean { dry_run })
-            },
             "-V" | "--version" | "version" => Ok(Self::Version),
             "-h" | "--help" | "help" => Ok(Self::Help),
             other => Err(format!("unknown command: {other}")),
@@ -125,7 +121,16 @@ fn alone(cmd: &str, rest: &[String]) -> Result<Command, String> {
     }
 }
 
-/// Read the arguments of a command that takes one optional flag.
+/// A command that takes one optional flag.
+fn parse_one_flag(cmd: &str, rest: &[String]) -> Result<Command, String> {
+    match cmd {
+        "status" => parse_flag(cmd, "--json", rest).map(|json| Command::Status { json }),
+        "verify" => parse_flag(cmd, "--json", rest).map(|json| Command::Verify { json }),
+        _ => parse_flag("clean", "--dry-run", rest).map(|dry_run| Command::Clean { dry_run }),
+    }
+}
+
+/// Whether the one flag that a command takes is there. Any other word is an error.
 fn parse_flag(cmd: &str, flag: &str, rest: &[String]) -> Result<bool, String> {
     match rest.iter().find(|a| *a != flag) {
         Some(other) => Err(format!("unknown flag for {cmd}: {other}")),
@@ -213,9 +218,21 @@ fn parse_recovery_upgrade(rest: &[String]) -> Result<RecoveryAction, String> {
             other => return Err(format!("unknown flag for recovery upgrade: {other}")),
         }
     }
+    let source = source.ok_or("recovery upgrade requires --source <path>");
+    let version = version.ok_or("recovery upgrade requires --version <ver>");
+    recovery_upgrade(source, version, sha256, dry_run).map_err(str::to_string)
+}
+
+/// The replacement of the recovery system, when both words that it needs are there.
+fn recovery_upgrade(
+    source: Result<String, &'static str>,
+    version: Result<String, &'static str>,
+    sha256: Option<String>,
+    dry_run: bool,
+) -> Result<RecoveryAction, &'static str> {
     Ok(RecoveryAction::Upgrade {
-        source: PathBuf::from(source.ok_or("recovery upgrade requires --source <path>")?),
-        version: version.ok_or("recovery upgrade requires --version <ver>")?,
+        source: PathBuf::from(source?),
+        version: version?,
         sha256,
         dry_run,
     })

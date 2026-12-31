@@ -4,13 +4,5 @@
 # Functions over the limits of scripts/complexity_check.py when the gate was
 # added. None may get worse, and the list only gets shorter:
 # python3 -I scripts/complexity_check.py --update
-benches/upgrade_bench.rs::main cyclomatic=15 sloc=71
 scripts/coverage.py::bare cyclomatic=16
 scripts/coverage.py::commands_of cognitive=16 cyclomatic=11
-src/cli.rs::parse_owned cyclomatic=15
-src/cli.rs::parse_recovery_upgrade cyclomatic=12
-src/lib.rs::execute_cli_owned cyclomatic=13
-src/manifest.rs::compress halstead=39.5455
-src/manifest.rs::update halstead=65.1667
-src/recovery.rs::upgrade_recovery_from_file cyclomatic=11
-tests/test_repo_quality.py::test_the_update_command_can_try_once_and_go_back sloc=91

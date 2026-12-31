@@ -63,30 +63,56 @@ fn execute_cli_owned<W: Write, E: Write>(
     stderr: &mut E,
 ) -> u8 {
     match Command::parse(raw) {
-        Ok(command @ (Command::Version | Command::Help)) => introduce(&command, stdout),
-        Ok(Command::Status { json }) => status::run_status(ops, json, stdout),
-        Ok(Command::Verify { json }) => commands::run_verify(ops, json, stdout),
-        Ok(Command::Health) => commands::run_health(ops, stdout, stderr),
-        Ok(Command::Note) => commands::run_note(ops, stderr),
-        Ok(Command::Check { json, dry_run }) => {
-            commands::run_check(ops, json, dry_run, stdout, stderr)
-        },
-        Ok(Command::Apply {
-            version,
-            dry_run,
-            reboot,
-        }) => commands::run_apply(ops, version.as_deref(), dry_run, reboot, stdout, stderr),
-        Ok(Command::Rollback { dry_run, reboot }) => {
-            commands::run_rollback(ops, dry_run, reboot, stdout, stderr)
-        },
-        Ok(Command::Recovery(action)) => commands::run_recovery(ops, &action, stdout, stderr),
-        Ok(Command::Parts) => commands::run_parts(ops, stdout, stderr),
-        Ok(Command::Clean { dry_run }) => commands::run_clean(ops, dry_run, stdout, stderr),
+        Ok(command) => run(command, ops, stdout, stderr),
         Err(err) => {
             let _ = writeln!(stderr, "beonux-upgrade: {err}");
             let _ = writeln!(stderr, "Try beonux-upgrade --help.");
             1
         },
+    }
+}
+
+/// Do what a command asks for. Every command is named here, so that a new one cannot be forgotten.
+fn run<W: Write, E: Write>(
+    command: Command,
+    ops: &dyn SystemOps,
+    stdout: &mut W,
+    stderr: &mut E,
+) -> u8 {
+    match command {
+        Command::Status { json } => status::run_status(ops, json, stdout),
+        Command::Verify { json } => commands::run_verify(ops, json, stdout),
+        Command::Health => commands::run_health(ops, stdout, stderr),
+        Command::Note => commands::run_note(ops, stderr),
+        Command::Parts => commands::run_parts(ops, stdout, stderr),
+        Command::Clean { dry_run } => commands::run_clean(ops, dry_run, stdout, stderr),
+        Command::Recovery(action) => commands::run_recovery(ops, &action, stdout, stderr),
+        Command::Check { .. }
+        | Command::Apply { .. }
+        | Command::Rollback { .. }
+        | Command::Version
+        | Command::Help => version_or_help(command, ops, stdout, stderr),
+    }
+}
+
+/// Look for another version, install it, go back to the one before, or say which one this is.
+fn version_or_help<W: Write, E: Write>(
+    command: Command,
+    ops: &dyn SystemOps,
+    stdout: &mut W,
+    stderr: &mut E,
+) -> u8 {
+    match command {
+        Command::Check { json, dry_run } => commands::run_check(ops, json, dry_run, stdout, stderr),
+        Command::Apply {
+            version,
+            dry_run,
+            reboot,
+        } => commands::run_apply(ops, version.as_deref(), dry_run, reboot, stdout, stderr),
+        Command::Rollback { dry_run, reboot } => {
+            commands::run_rollback(ops, dry_run, reboot, stdout, stderr)
+        },
+        other => introduce(&other, stdout),
     }
 }
 
