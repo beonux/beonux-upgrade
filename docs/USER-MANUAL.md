@@ -48,4 +48,4 @@ sudo beonux-upgrade apply --version 0.0.2
 | "The version you use now is not kept yet" | Keep it first. Otherwise there would be no way back |
 | "The second signature of this update is not right" | Do not install it by other means. Please [tell us](https://github.com/beonux/beonux-upgrade/security/advisories/new) |
 | "no older, verified copy" | There is nothing to go back to |
-| The computer does not start at all | Use [beonux-recovery](https://github.com/beonux/beonux-recovery/blob/feat/v0.0.1/README.md) from a USB key |
+| The computer does not start at all | Use [beonux-recovery](https://github.com/beonux/beonux-recovery) from a USB key |

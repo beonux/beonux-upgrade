@@ -63,7 +63,7 @@
 The image of Beonux contains both programs. Nothing is released apart from it yet. To build them yourself:
 
 ```sh
-git clone --branch feat/v0.0.1 https://github.com/beonux/beonux-upgrade.git
+git clone https://github.com/beonux/beonux-upgrade.git
 cd beonux-upgrade
 make build
 sudo make install
