@@ -7,7 +7,8 @@ pub fn check(data: &[u8]) {
             for e in entries {
                 assert_eq!(e.sha256.len(), 64);
                 assert!(!e.filename.contains(".."));
-                assert!(!e.filename.contains('/'));
+                assert!(!e.filename.contains(['/', '\\']));
+                assert!(!e.filename.bytes().any(|b| b.is_ascii_control()));
             }
         }
     }
