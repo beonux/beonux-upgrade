@@ -8,9 +8,9 @@ on:
   push:
     tags: ["v*"]
     branches: ["night/**"]
-    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/release_notes.py", "scripts/sbom.py", "scripts/try_package.sh", "pkg/**", "Makefile"]
+    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/release_notes.py", "scripts/sbom.py", "scripts/cyclonedx.py", "scripts/try_package.sh", "pkg/**", "Makefile"]
   pull_request:
-    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/release_notes.py", "scripts/sbom.py", "scripts/try_package.sh", "pkg/**", "Makefile"]
+    paths: [".github/workflows/release.yml", "scripts/release.sh", "scripts/release_notes.py", "scripts/sbom.py", "scripts/cyclonedx.py", "scripts/try_package.sh", "pkg/**", "Makefile"]
   workflow_dispatch:
 
 permissions:

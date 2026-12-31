@@ -45,7 +45,7 @@ class TestRelease(unittest.TestCase):
         said = self.make("sums")
         self.assertEqual(said.returncode, 0, said.stderr)
         sums = dict(reversed(line.split()) for line in (self.dist / "SHA256SUMS").read_text().splitlines())
-        self.assertEqual(sorted(sums), ["PKGBUILD", f"{NAME}-0.0.1-crates.tar.gz", f"{NAME}-0.0.1.spdx.json", f"{NAME}-0.0.1.tar.gz"])
+        self.assertEqual(sorted(sums), ["PKGBUILD", f"{NAME}-0.0.1-crates.tar.gz", f"{NAME}-0.0.1.cdx.json", f"{NAME}-0.0.1.spdx.json", f"{NAME}-0.0.1.tar.gz"])
         source, crates = sums[f"{NAME}-0.0.1.tar.gz"], sums[f"{NAME}-0.0.1-crates.tar.gz"]
         self.assertIn(f"sha256sums=('{source}' '{crates}')", (self.dist / "PKGBUILD").read_text())
 

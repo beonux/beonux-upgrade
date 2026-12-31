@@ -23,6 +23,7 @@ case $part in
 source)
     git archive --format=tar --prefix="$name-$version/" HEAD | gzip -n -9 > "$dist/$name-$version.tar.gz"
     python3 -I scripts/sbom.py > "$dist/$name-$version.spdx.json"
+    python3 -I scripts/cyclonedx.py "$name" "$version" < "$dist/$name-$version.spdx.json" > "$dist/$name-$version.cdx.json"
     work=$(mktemp -d)
     trap 'rm -rf "$work"' EXIT
     # This archive unpacks over the source, and tells Cargo where to look.

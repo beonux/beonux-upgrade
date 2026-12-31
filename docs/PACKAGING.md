@@ -21,6 +21,7 @@ It is not on crates.io for the same reason: `cargo install` would bring a progra
 | `beonux-upgrade-VERSION.tar.gz` | The source, as Git has it at the tag |
 | `beonux-upgrade-VERSION-crates.tar.gz` | The one crate it needs, our own, for a build without a network. It unpacks over the source |
 | `beonux-upgrade-VERSION.spdx.json` | The list of parts, SPDX 2.3 |
+| `beonux-upgrade-VERSION.cdx.json` | The same list as CycloneDX 1.6, for programs that read that |
 | `PKGBUILD` | The recipe, with the checksums of this release |
 | `SHA256SUMS` | The checksums of all of them |
 
