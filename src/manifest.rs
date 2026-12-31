@@ -245,7 +245,13 @@ pub fn resolve_latest_bundle(
         let version = entry.filename.strip_prefix(&prefix)?.strip_suffix(".efi")?;
         Some(version.to_string())
     };
-    let mut versions: Vec<String> = entries.iter().filter_map(version).collect();
+    let mut versions: Vec<String> = Vec::new();
+    // A version that is listed twice keeps its first place, also beside another way to write it.
+    for version in entries.iter().filter_map(version) {
+        if !versions.contains(&version) {
+            versions.push(version);
+        }
+    }
     versions.sort_by(|a, b| compare_versions(a, b).unwrap_or(Ordering::Equal));
     let mut newest_first = versions.iter().rev();
     newest_first

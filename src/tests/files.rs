@@ -109,6 +109,13 @@ fn the_newest_complete_release_is_chosen_and_its_checksums_checked() {
     assert!(parse_sha256sums(&format!("{d}  \x07a.efi")).is_err());
     assert!(parse_sha256sums(&format!("{d}  *")).is_err());
 
+    // One version in two ways of writing: the way that comes last for the first time is taken.
+    let ends = ["efi", "usr.raw.zst", "usr-verity.raw.zst"];
+    let files = |version: &str| ends.map(|end| format!("{d}  b_{version}.{end}\n")).concat();
+    let twice = ["v0.0.2", "0.0.2", "v0.0.2"].map(files).concat();
+    let bundle = resolve_latest_bundle(&parse_sha256sums(&twice).unwrap(), "b").unwrap();
+    assert_eq!(bundle.version, "0.0.2");
+
     // Error branches in resolve_latest_bundle
     assert!(resolve_latest_bundle(&[], "beonux-znver4").is_err());
     let only_uki = parse_sha256sums(&format!("{d}  beonux-znver4_0.0.3.efi\n")).unwrap();
