@@ -18,7 +18,7 @@ If you do not keep it, the version from before starts again at the next restart.
 
 Choose **Go back to the version before**, and restart. This works as long as that version is still on the disk, which is until the next update.
 
-An app of the newer version may have changed its files in a way that the older app does not read. Keep a backup of what matters.
+An app of the newer version may have changed its files. The older app may not read them. Keep a backup of what matters.
 
 ## A version that did not work here
 
