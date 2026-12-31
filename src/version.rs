@@ -55,6 +55,15 @@ pub fn version_rank_of(version: &str) -> Option<u128> {
     }
 }
 
+/// Whether this is exactly how a release writes its version: `0.0.2` or `0.0.2-dev.7`.
+///
+/// `systemd-sysupdate` takes many other texts for a version, and may put them before every real one.
+pub fn is_plain_version(version: &str) -> bool {
+    let is_plain = |part: &str| part.parse::<u32>().is_ok_and(|n| n.to_string() == part);
+    let numbers = version.replacen("-dev.", ".", 1);
+    version_rank_of(version).is_some() && numbers.split('.').all(is_plain)
+}
+
 /// Parse `/usr/lib/os-release` key-value content safely.
 pub fn parse_os_release(input: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();

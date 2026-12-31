@@ -68,6 +68,13 @@ class TestUpdateRefusals(unittest.TestCase):
         for english in FRENCH:
             self.assertNotIn(max(english.split("%s"), key=len), done.stdout + done.stderr)
 
+    def test_a_strange_version_is_no_update(self):
+        """The version goes into the next commands, so it has exactly the form of a release."""
+        for version in ("9.0.0-rc1", "9.0.0a", "0.0.2.0", "0.0.3_1", "0.0.2-dev.", "0.0.2 0.0.3"):
+            with self.subTest(version=version):
+                self.told("[ERROR] No update was found. Nothing was changed.", "--try-once", OFFER=version)
+        self.assertEqual(self.log(), [])
+
     def test_a_missing_program_is_named_and_nothing_changes(self):
         """The updater, the start program, and the one that keeps a version."""
         for words, name, text in (

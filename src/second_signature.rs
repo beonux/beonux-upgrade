@@ -3,19 +3,14 @@
 //! `systemd-sysupdate` checks the OpenPGP signature of the list of files and the
 //! hash of each file. This module checks a signature with ML-DSA (FIPS 204) on
 //! the same list, with the OpenSSL of the system, before anything is written.
-//! After that it compares the start file on the disk with the list. The start
-//! file is copied as it is and names the hash of the whole system, so nothing
-//! else starts with it. A server that shows two different lists gains nothing.
+//! [`crate::arrival`] then holds the update to that list. The start file is copied
+//! as it is and names the hash of the whole system, so nothing else starts with
+//! it. A server that shows two different lists gains nothing.
 
 #![forbid(unsafe_code)]
 
-use crate::manifest::{parse_sha256sums, sha256_file, ChecksumEntry};
+use crate::manifest::{parse_sha256sums, ChecksumEntry};
 use crate::runtime::SystemOps;
-use crate::slots::{discover_slots, BootSlot};
-use crate::version::compare_versions;
-use beonux_decisions::is_signed_image;
-use std::cmp::Ordering;
-use std::fs;
 use std::path::Path;
 
 /// The public key: first the place where an administrator can put another one.
@@ -41,6 +36,8 @@ pub enum Refusal {
     NotFetched(String),
     /// The second signature does not allow this update: status 3.
     NotSigned(String),
+    /// Something else went wrong: status 1.
+    Failed(String),
 }
 
 /// The first of these files that is there.
@@ -146,69 +143,15 @@ pub(crate) fn confirm(
     run(ops, "openssl", &check, "the second signature is not right")
 }
 
-/// The two halves of a SHA-256 checksum.
-fn halves(checksum: &str) -> Option<(u128, u128)> {
-    let half = |part: Option<&str>| u128::from_str_radix(part?, 16).ok();
-    Some((half(checksum.get(..32))?, half(checksum.get(32..))?))
-}
-
-/// Whether the list has this start file, once, with the checksum that it has on the disk.
-fn is_listed(slot: &BootSlot, folder: &Path, list: &[ChecksumEntry]) -> bool {
-    let name = format!("{}_{}.efi", slot.image_id, slot.version);
-    let fitting: Vec<&ChecksumEntry> = list.iter().filter(|entry| entry.filename == name).collect();
-    let listed = fitting.first().and_then(|entry| halves(&entry.sha256));
-    let found = sha256_file(&folder.join(&slot.filename)).ok();
-    let found = found.as_deref().and_then(halves);
-    let entries = u32::try_from(fitting.len()).unwrap_or(u32::MAX);
-    match (listed, found) {
-        (Some(l), Some(f)) => is_signed_image(true, entries, l.0, l.1, f.0, f.1),
-        _ => false,
-    }
-}
-
-/// Delete each start file newer than the running version that is not in the signed list.
-///
-/// An error names what was deleted. The running version and older ones are left alone.
-pub fn keep_only_listed(
-    ops: &dyn SystemOps,
-    image_id: &str,
-    running: &str,
-    list: &[ChecksumEntry],
-) -> Result<(), String> {
-    let folder = ops.efi_linux_dir();
-    let is_newer = |slot: &BootSlot| {
-        slot.image_id == image_id
-            && compare_versions(&slot.version, running) == Ok(Ordering::Greater)
-    };
-    let mut refused = Vec::new();
-    for slot in discover_slots(&folder).into_iter().filter(is_newer) {
-        if !is_listed(&slot, &folder, list) {
-            fs::remove_file(folder.join(&slot.filename)).map_err(|why| {
-                format!(
-                    "{} is not signed twice and cannot be deleted: {why}",
-                    slot.filename
-                )
-            })?;
-            refused.push(slot.filename);
-        }
-    }
-    if refused.is_empty() {
-        Ok(())
-    } else {
-        Err(format!(
-            "the second signature does not cover {}. It is deleted",
-            refused.join(", ")
-        ))
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use crate::manifest::sha256_bytes;
     use crate::recovery::RecoveryPaths;
     use crate::runtime::{CmdResult, HostOps};
+    use crate::slots::discover_slots;
     use std::cell::RefCell;
+    use std::fs;
     use std::path::PathBuf;
 
     /// A computer whose files lie in a folder, and whose programs fail when a test wants it.
@@ -253,7 +196,7 @@ pub(crate) mod tests {
             fs::write(self.place(path), text).unwrap();
         }
 
-        fn boot_files(&self) -> Vec<String> {
+        pub(crate) fn boot_files(&self) -> Vec<String> {
             discover_slots(&self.efi_linux_dir())
                 .into_iter()
                 .map(|slot| slot.filename)
@@ -261,10 +204,13 @@ pub(crate) mod tests {
         }
 
         /// Install an update and give the status with everything that was said.
-        fn apply(&self) -> (u8, String) {
+        pub(crate) fn apply(&self) -> (u8, String) {
+            self.run(&["beonux-upgrade", "apply"])
+        }
+
+        pub(crate) fn run(&self, words: &[&str]) -> (u8, String) {
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let status =
-                crate::execute_cli_with(["beonux-upgrade", "apply"], self, &mut out, &mut err);
+            let status = crate::execute_cli_with(words, self, &mut out, &mut err);
             (status, String::from_utf8([out, err].concat()).unwrap())
         }
     }
@@ -404,40 +350,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_start_file_that_the_list_does_not_have_is_deleted() {
-        let name = "beonux-v3_0.0.3.efi";
-        let twice = list(&[(name, "new"), (name, "new")]);
-        for text in [list(&[(name, "another")]), list(&[]), twice] {
-            let mut desk = Desk::new("swapped");
-            desk.write(LIST, &text);
-            desk.write("efi/EFI/Linux/beonux-v3_0.0.1.efi", "old");
-            desk.write("efi/EFI/Linux/beonux-v3_0.0.2.efi", "running");
-            desk.arrives = Some(("beonux-v3_0.0.3+3-0.efi", "new"));
-            let (status, said) = desk.apply();
-            assert_eq!(status, 3, "{said}");
-            assert!(
-                said.contains("does not cover beonux-v3_0.0.3+3-0.efi. It is deleted"),
-                "{said}"
-            );
-            assert_eq!(
-                desk.boot_files(),
-                ["beonux-v3_0.0.2.efi", "beonux-v3_0.0.1.efi"]
-            );
-        }
-    }
-
-    #[test]
-    fn a_start_file_that_cannot_be_deleted_is_named() {
-        let desk = Desk::new("stuck");
-        fs::create_dir(desk.efi_linux_dir().join("beonux-v3_0.0.3.efi")).unwrap();
-        let said = keep_only_listed(&desk, "beonux-v3", "0.0.2", &[]).unwrap_err();
-        assert!(
-            said.contains("beonux-v3_0.0.3.efi is not signed twice and cannot be deleted"),
-            "{said}"
-        );
-    }
-
-    #[test]
     fn a_computer_without_recovery_says_so() {
         let desk = Desk::new("recovery");
         desk.wait_one_second();
@@ -477,12 +389,6 @@ pub(crate) mod tests {
         assert_eq!(
             signed_list(&desk).unwrap_err(),
             Refusal::NotFetched(unknown)
-        );
-        assert_eq!(halves("short"), None);
-        assert_eq!(halves(&"z".repeat(64)), None);
-        assert_eq!(
-            halves(&format!("{}{}", "0".repeat(32), "z".repeat(32))),
-            None
         );
     }
 }

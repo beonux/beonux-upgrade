@@ -2,18 +2,20 @@
 
 #![forbid(unsafe_code)]
 
+use crate::arrival::{start_files, Allowed};
 use crate::cli::RecoveryAction;
 use crate::failed::{note_given_up, note_outcome, refused_offer, FailedVersion};
 use crate::health::run_health_checks_with;
+use crate::manifest::ChecksumEntry;
 use crate::recovery::{inspect_recovery, upgrade_recovery_from_file};
 use crate::runtime::SystemOps;
-use crate::second_signature::{keep_only_listed, signed_list, Refusal};
+use crate::second_signature::{signed_list, Refusal};
 use crate::slots::{discover_slots, select_rollback_slot};
 use crate::sysupdate::{
     run_sysupdate_with, set_boot_default_with, trigger_reboot_with, NOTHING_NEW, NOT_THERE,
 };
 use crate::trial::watch;
-use crate::version::{json_escape, parse_os_release};
+use crate::version::{is_plain_version, json_escape, parse_os_release};
 use std::io::Write;
 use std::path::Path;
 
@@ -95,6 +97,7 @@ pub(crate) fn run_note<E: Write>(ops: &dyn SystemOps, stderr: &mut E) -> u8 {
     )
 }
 
+const UP_TO_DATE: &str = "This system is up to date.";
 const NOT_NOTED: &str = "the failed version could not be noted";
 
 /// Report a failed command and return its exit code.
@@ -142,7 +145,8 @@ fn offer(ops: &dyn SystemOps, answer: &str) -> Result<String, String> {
         return Ok(String::new());
     }
     let candidate = json_text(answer, "available");
-    if candidate.is_empty() {
+    // The version stands on the screen and goes into the next command, and one signature is not enough for that.
+    if !is_plain_version(candidate) {
         return Err(format!(
             "systemd-sysupdate gave an unknown answer: {answer}"
         ));
@@ -173,7 +177,7 @@ pub(crate) fn run_check<W: Write, E: Write>(
     });
     match said {
         Ok(said) if said.is_empty() => {
-            let _ = writeln!(stdout, "This system is up to date.");
+            let _ = writeln!(stdout, "{UP_TO_DATE}");
             0
         },
         Ok(said) => {
@@ -201,24 +205,54 @@ pub(crate) fn run_apply<W: Write, E: Write>(
     stdout: &mut W,
     stderr: &mut E,
 ) -> u8 {
+    // A dry run asks nobody and writes nothing, so it has nothing to check.
+    let list = if dry_run { Ok(None) } else { signed_list(ops) };
+    let done = list.and_then(|list| match list {
+        Some(list) => install_signed(ops, version, &list),
+        None => install(ops, version, dry_run).map(Some),
+    });
+    match done {
+        Ok(Some(said)) => {
+            print_output(stdout, &said);
+            reboot_if(ops, reboot, dry_run, stderr)
+        },
+        Ok(None) => {
+            let _ = writeln!(stdout, "{UP_TO_DATE}");
+            0
+        },
+        Err(why) => refuse(stderr, &why),
+    }
+}
+
+fn install(ops: &dyn SystemOps, version: Option<&str>, dry_run: bool) -> Result<String, Refusal> {
     let mut args = vec!["update"];
     args.extend(version);
-    // A dry run asks nobody and writes nothing, so it has nothing to check.
-    let list = match if dry_run { Ok(None) } else { signed_list(ops) } {
-        Ok(list) => list,
-        Err(why) => return refuse(stderr, &why),
+    run_sysupdate_with(ops, &args, dry_run).map_err(Refusal::Failed)
+}
+
+/// Install exactly the version that the signed list allows, or nothing if there is no newer one.
+fn install_signed(
+    ops: &dyn SystemOps,
+    asked: Option<&str>,
+    list: &[ChecksumEntry],
+) -> Result<Option<String>, Refusal> {
+    let (_, image_id, running) = read_os_meta(ops);
+    let allowed = Allowed {
+        image_id: &image_id,
+        running: &running,
+        list,
     };
-    if let Err(err) = run_sysupdate_with(ops, &args, dry_run).map(|out| print_output(stdout, &out))
-    {
-        return fail(stderr, "apply", &err);
+    let Some(version) = allowed.version(asked)? else {
+        return Ok(None);
+    };
+    let folder = ops.efi_linux_dir();
+    let before = start_files(&folder).map_err(Refusal::Failed)?;
+    let done = install(ops, Some(&version), false);
+    // An installation that broke off can have left a start file too.
+    match allowed.keep_only_listed(&folder, &before, &version) {
+        Err(why @ Refusal::NotSigned(_)) => Err(why),
+        kept => done.and_then(|said| kept.map(|()| Some(said))),
     }
-    if let Some(list) = list {
-        let (_, image_id, running) = read_os_meta(ops);
-        if let Err(err) = keep_only_listed(ops, &image_id, &running, &list) {
-            return refuse(stderr, &Refusal::NotSigned(err));
-        }
-    }
-    reboot_if(ops, reboot, dry_run, stderr)
 }
 
 /// Say why the update is not installed: 3 for a signature that is not right, 4 for one that did not arrive.
@@ -226,6 +260,7 @@ fn refuse<E: Write>(stderr: &mut E, refusal: &Refusal) -> u8 {
     let (status, why) = match refusal {
         Refusal::NotSigned(why) => (3, why),
         Refusal::NotFetched(why) => (4, why),
+        Refusal::Failed(why) => (1, why),
     };
     fail(stderr, "apply", why);
     status

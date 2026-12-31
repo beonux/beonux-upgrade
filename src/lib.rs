@@ -4,6 +4,8 @@
 #![deny(clippy::all)]
 #![warn(missing_docs)]
 
+/// What an update may bring, and what it brought.
+pub mod arrival;
 /// CLI argument parsing for `beonux-upgrade`.
 pub mod cli;
 /// What each `beonux-upgrade` command does.

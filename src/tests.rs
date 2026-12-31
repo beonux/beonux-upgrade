@@ -1,5 +1,6 @@
 //! A computer that answers as each test wants, for the tests of every module.
 
+mod arrival;
 mod commands;
 mod faults;
 mod files;

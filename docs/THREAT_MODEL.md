@@ -29,7 +29,8 @@ the work, grey is what is written. A solid line is the way of the data.
 | What could happen | What stands against it | Where that is tested |
 | :--- | :--- | :--- |
 | A stranger offers a system | Two signatures on the list of files, by two methods | `src/second_signature.rs`, and a virtual computer in beonux-core |
-| A file is not the one in the list | systemd-sysupdate compares its checksum. A start file that the list does not name is deleted | `src/second_signature.rs` |
+| A file is not the one in the list | systemd-sysupdate compares its checksum. A new start file that the list does not name is deleted | `src/arrival.rs` |
+| A server offers another version than the signed one | The list with both signatures names the version before anything is written, and systemd is asked for exactly that one | `src/arrival.rs` |
 | A new version does not start well | It is tried once, and the version before is still there | `tests/test_boot_trial.py`, `src/trial.rs` |
 | Going back leads to a version that never worked | Only one that has passed its trial | `beonux-decisions`, `src/slots.rs` |
 | Strange names, lists or words | They are read strictly | seven targets in `fuzz/`, on every pull request |

@@ -226,7 +226,7 @@ case "$MODE" in
             say '[ERROR] The search for an update did not work. Nothing was changed. Try again later.' >&2
             exit 1
         fi
-        if [[ ! "$VERSION" =~ ^[0-9][a-zA-Z0-9._-]*$ ]]; then
+        if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]]; then
             say '[ERROR] No update was found. Nothing was changed.' >&2
             exit 1
         fi

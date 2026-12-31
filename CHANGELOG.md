@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changes
 
+- The list with both signatures names the exact version before anything is written, and `systemd-sysupdate` is asked for that one only. Every new start file has to be in that list, and one that did not arrive is a failure.
 - A release names its parts in a second language too: CycloneDX 1.6 beside SPDX, made from the same list.
 - The comparison with other systems is written anew. It had old names of partitions and compared nothing.
 - The text of a release has the layout of the organisation: highlights, changes, checksums.
