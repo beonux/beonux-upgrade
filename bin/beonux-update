@@ -24,6 +24,7 @@ Usage: beonux-update [OPTIONS]
   --efi DIR           Override EFI System Partition directory (default: /efi)
   --dry-run           Preview actions without modifying system state
   -h, --help          Show this help message
+  -V, --version       Show the version
 EOF
 }
 
@@ -84,6 +85,7 @@ while [ $# -gt 0 ]; do
         --efi) EFI_DIR="${2:?--efi requires a directory path}"; shift 2 ;;
         --dry-run) DRY_RUN=1; shift ;;
         -h|--help) usage; exit 0 ;;
+        -V|--version) echo "beonux-update 0.0.1"; exit 0 ;;
         *) printf 'Unknown option: %s\n' "$1" >&2; usage >&2; exit 1 ;;
     esac
 done

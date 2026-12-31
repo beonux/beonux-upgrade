@@ -1,0 +1,50 @@
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+
+# Updates: the manual
+
+An update puts a new version of Beonux beside the one you use. You try it, and then you keep it or go back. Your files stay as they are.
+
+## Update
+
+Open **System Settings**, then **Software Update**, or type `beonux-update`.
+
+1. Choose **Look for an update and try it once**. Getting it can take some minutes.
+2. Restart when you like. The new version starts.
+3. Open Software Update again and choose **Keep the version I am trying**.
+
+If you do not keep it, the version from before starts again at the next restart. If the new one does not start well, that happens by itself.
+
+## Go back
+
+Choose **Go back to the version before**, and restart. This works as long as that version is still on the disk, which is until the next update.
+
+An app of the newer version may have changed its files in a way that the older app does not read. Keep a [backup](https://wiki.beonux.com/) of what matters.
+
+## A version that did not work here
+
+Beonux remembers it and does not offer it again; the version after it comes as usual. To try the same one once more, name it:
+
+```sh
+sudo beonux-upgrade apply --version 0.0.2
+```
+
+## In scripts
+
+| What | Command |
+| :--- | :--- |
+| What runs, and what is on the disk | `sudo beonux-upgrade status --json` |
+| Is there something newer? | `sudo beonux-upgrade check --json` |
+| What would an update do? | `beonux-upgrade apply --dry-run` |
+| Did this computer start well? | `sudo beonux-upgrade verify --json` |
+
+`man beonux-upgrade` lists every command and what each number at the end means.
+
+## When something goes wrong
+
+| What you see | What helps |
+| :--- | :--- |
+| "The search for an update did not work" | Look whether the computer is online, and try again later |
+| "The version you use now is not kept yet" | Keep it first. Otherwise there would be no way back |
+| "The second signature of this update is not right" | Do not install it by other means. Please [tell us](https://github.com/beonux/beonux-upgrade/security/advisories/new) |
+| "no older, verified copy" | There is nothing to go back to |
+| The computer does not start at all | Use [beonux-recovery](https://github.com/beonux/beonux-recovery/blob/feat/v0.0.1/README.md) from a USB key |

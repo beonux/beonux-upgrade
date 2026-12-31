@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [0.0.1] - 2026-12-20
 
+- A manual page for `beonux-upgrade` and for `beonux-update`, compared with what `--help` says. `beonux-update --version` works.
+- `check --channel` is gone. It changed one word of the answer and nothing else: there is one place for updates.
+- `make install` writes its prefix into the services, which only knew `/usr`. `make uninstall`, a recipe for Arch Linux that is tried in a clean container, and a trial of a release.
+- Remove a table of texts in six languages that no program read, and a report about the repository.
 - The update window stays open until Return is pressed, so that its answer can be read. It says that it is working, and to restart after going back.
 - `check` says that the system is up to date when there is nothing new. It took that for a failure, as `systemd-sysupdate` ends both the same way.
 - A check for functions that are hard to read (`make complexity`), of every Rust and Python file. What is over a limit today may not get worse.

@@ -12,8 +12,6 @@ pub mod commands;
 pub mod failed;
 /// Boot and pre-upgrade health verification probes.
 pub mod health;
-/// Embedded 6-locale internationalization catalogs.
-pub mod i18n;
 /// Built-in FIPS 180-4 SHA-256 and `SHA256SUMS` manifest verification.
 pub mod manifest;
 /// Recovery partition inspection and atomic upgrade staging.
@@ -35,6 +33,9 @@ pub mod version;
 use crate::cli::Command;
 use crate::runtime::SystemOps;
 use std::io::Write;
+
+/// What `--help` prints. The manual page is compared with it.
+pub const HELP: &str = include_str!("help.txt");
 
 /// Execute the `beonux-upgrade` CLI against `ops` and output streams, returning a POSIX exit code.
 pub fn execute_cli_with<I, A, W, E>(
@@ -65,18 +66,16 @@ fn execute_cli_owned<W: Write, E: Write>(
             0
         },
         Ok(Command::Help) => {
-            commands::print_help(stdout);
+            let _ = write!(stdout, "{HELP}");
             0
         },
         Ok(Command::Status { json }) => status::run_status(ops, json, stdout),
         Ok(Command::Verify { json }) => commands::run_verify(ops, json, stdout),
         Ok(Command::Health) => commands::run_health(ops, stdout, stderr),
         Ok(Command::Note) => commands::run_note(ops, stderr),
-        Ok(Command::Check {
-            channel,
-            json,
-            dry_run,
-        }) => commands::run_check(ops, channel, json, dry_run, stdout, stderr),
+        Ok(Command::Check { json, dry_run }) => {
+            commands::run_check(ops, json, dry_run, stdout, stderr)
+        },
         Ok(Command::Apply {
             version,
             dry_run,
@@ -89,6 +88,7 @@ fn execute_cli_owned<W: Write, E: Write>(
         Ok(Command::Clean { dry_run }) => commands::run_clean(ops, dry_run, stdout, stderr),
         Err(err) => {
             let _ = writeln!(stderr, "beonux-upgrade: {err}");
+            let _ = writeln!(stderr, "Try beonux-upgrade --help.");
             1
         },
     }
@@ -101,7 +101,6 @@ mod tests {
     use crate::health::{
         count_non_loopback_sockets, run_health_checks_with, run_live_health_checks,
     };
-    use crate::i18n::{extract_placeholders, format_message, translate, Locale, MessageKey};
     use crate::manifest::{
         parse_sha256sums, resolve_latest_bundle, sha256_bytes, verify_file_checksum, Sha256,
     };
@@ -115,7 +114,7 @@ mod tests {
         find_sysupdate_bin, run_sysupdate, set_boot_default, set_boot_default_with, trigger_reboot,
         trigger_reboot_with,
     };
-    use crate::version::{compare_versions, json_escape, parse_os_release, ReleaseChannel};
+    use crate::version::{compare_versions, json_escape, parse_os_release};
     use std::cell::Cell;
     use std::cmp::Ordering;
     use std::collections::HashMap;
@@ -255,24 +254,7 @@ mod tests {
     }
 
     #[test]
-    fn versions_channels_and_system_files_are_read_exactly() {
-        assert_eq!(
-            ReleaseChannel::parse("stable"),
-            Some(ReleaseChannel::Stable)
-        );
-        assert_eq!(
-            ReleaseChannel::parse("release"),
-            Some(ReleaseChannel::Stable)
-        );
-        assert_eq!(
-            ReleaseChannel::parse("testing"),
-            Some(ReleaseChannel::Testing)
-        );
-        assert_eq!(ReleaseChannel::parse("dev"), Some(ReleaseChannel::Testing));
-        assert_eq!(ReleaseChannel::parse("nightly"), None);
-        assert_eq!(ReleaseChannel::Stable.as_str(), "stable");
-        assert_eq!(ReleaseChannel::Testing.as_str(), "testing");
-
+    fn versions_and_system_files_are_read_exactly() {
         assert_eq!(compare_versions("0.0.1", "0.0.2").unwrap(), Ordering::Less);
         assert_eq!(
             compare_versions("0.0.999", "0.1.0").unwrap(),
@@ -473,23 +455,13 @@ mod tests {
         assert!(Command::parse(["beonux-upgrade", "status", "--bad"]).is_err());
 
         assert_eq!(
-            Command::parse([
-                "beonux-upgrade",
-                "check",
-                "--json",
-                "--dry-run",
-                "--channel",
-                "testing"
-            ])
-            .unwrap(),
+            Command::parse(["beonux-upgrade", "check", "--json", "--dry-run"]).unwrap(),
             Command::Check {
-                channel: ReleaseChannel::Testing,
                 json: true,
                 dry_run: true
             }
         );
         assert!(Command::parse(["beonux-upgrade", "check", "--channel"]).is_err());
-        assert!(Command::parse(["beonux-upgrade", "check", "--channel", "bogus"]).is_err());
         assert!(Command::parse(["beonux-upgrade", "check", "--bad"]).is_err());
 
         assert_eq!(
@@ -864,53 +836,6 @@ mod tests {
         let _ = run_live_health_checks();
 
         let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn six_languages_have_every_text_with_the_same_places() {
-        assert_eq!(Locale::ALL.len(), 6);
-        assert_eq!(Locale::parse("en_GB.UTF-8"), Some(Locale::EnGb));
-        assert_eq!(Locale::parse("en_US.UTF-8"), Some(Locale::EnUs));
-        assert_eq!(Locale::parse("fr-FR"), Some(Locale::FrFr));
-        assert_eq!(Locale::parse("de_DE@euro"), Some(Locale::DeDe));
-        assert_eq!(Locale::parse("es"), Some(Locale::EsEs));
-        assert_eq!(Locale::parse("ja_JP.UTF-8"), Some(Locale::JaJp));
-        assert_eq!(Locale::parse("C"), None);
-        assert_eq!(
-            Locale::from_env_vars(&[None, Some("C"), Some("fr")]),
-            Locale::FrFr
-        );
-        assert_eq!(Locale::from_env_vars(&[None]), Locale::EnGb);
-        for loc in Locale::ALL {
-            assert!(!loc.code().is_empty());
-            assert!(loc.posix().ends_with(".UTF-8"));
-        }
-        for key in MessageKey::ALL {
-            let base = extract_placeholders(translate(Locale::EnGb, key));
-            for loc in Locale::ALL {
-                let text = translate(loc, key);
-                assert!(!text.trim().is_empty());
-                assert!(
-                    !text.contains("Beonux"),
-                    "capitalized brand in {loc:?}/{key:?}"
-                );
-                assert_eq!(
-                    extract_placeholders(text),
-                    base,
-                    "placeholder mismatch {loc:?}/{key:?}"
-                );
-            }
-        }
-        assert_eq!(
-            extract_placeholders("{0} {0} {x} {1} {999999999999999999999999999}"),
-            vec![0, 1]
-        );
-        let msg = format_message(
-            Locale::FrFr,
-            MessageKey::UpdateAvailable,
-            &["0.0.1", "0.0.2"],
-        );
-        assert!(msg.contains("0.0.1") && msg.contains("0.0.2"));
     }
 
     #[test]

@@ -1,122 +1,152 @@
 #!/usr/bin/env python3
-"""Deterministic SPDX 2.3 JSON SBOM generator for `beonux/beonux-upgrade`."""
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+"""Write the list of parts of a release: an SPDX 2.3 document in JSON.
+
+It names our own crates and every crate from outside that is in them or that
+builds them on 64-bit Linux, with version, licence, source and checksum, as
+`cargo metadata` and Cargo.lock say. Crates that only the tests use are left
+out. Parts of the system, such as GTK, are not crates: the package names them.
+
+The same commit gives the same bytes: the time in it is that of the commit.
+
+    scripts/sbom.py > parts.spdx.json
+"""
 
 from __future__ import annotations
 
-import hashlib
 import json
-import shutil
+import os
+import re
 import subprocess
 import sys
+import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
 
-SPDX_VERSION = "SPDX-2.3"
-SCHEMA_VERSION = "beonux.sbom.v1"
-REPO_NAME = "beonux-upgrade"
-NAMESPACE_BASE = "https://beonux.org/spdx"
+ROOT = Path(__file__).resolve().parent.parent
+OURS = "Person: Sebastien Rousseau"
+# Our own programs that build or check a release and are not in it.
+TOOLS = {"xtask"}
 
 
-def names_from_git(root: Path) -> list[str]:
-    """The names that git knows. None without git, or outside a repository."""
-    git_bin = shutil.which("git")
-    if not git_bin:
-        return []
-    res = subprocess.run(  # noqa: S603
-        [git_bin, "-C", str(root), "ls-files", "-z"],
-        capture_output=True,
-        check=False,
-    )
-    said = "" if res.returncode else res.stdout.decode("utf-8")
-    return [name for name in said.split("\0") if name]
+def said_by(*call: str) -> str:
+    """What a program prints."""
+    return subprocess.run(call, cwd=ROOT, capture_output=True, text=True, check=True).stdout
 
 
-def list_tracked_files(root: Path) -> list[Path]:
-    """Return sorted regular tracked files (falling back to tree scan)."""
-    files = [root / name for name in sorted(names_from_git(root))]
-    files = files or [path for path in sorted(root.rglob("*")) if ".git" not in path.parts]
-    return [path for path in files if path.is_file() and not path.is_symlink()]
+def time_of_commit() -> str:
+    """The time of the commit, or the one that SOURCE_DATE_EPOCH names."""
+    seconds = os.environ.get("SOURCE_DATE_EPOCH") or said_by("git", "log", "-1", "--format=%ct")
+    return datetime.fromtimestamp(int(seconds), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def sha256_file(path: Path) -> str:
-    """Compute lowercase hexadecimal SHA-256 digest of `path`."""
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def needed_by(metadata: dict) -> tuple[list[str], list[tuple[str, str, str]]]:
+    """The crates that our own ones lead to, and who needs whom for what."""
+    nodes = {node["id"]: node["deps"] for node in metadata["resolve"]["nodes"]}
+    waiting, seen, needs = sorted(metadata["workspace_members"]), set(), []
+    while waiting:
+        crate = waiting.pop()
+        if crate in seen:
+            continue
+        seen.add(crate)
+        for other in nodes[crate]:
+            for kind in sorted({entry["kind"] or "normal" for entry in other["dep_kinds"]} - {"dev"}):
+                needs.append((crate, other["pkg"], kind))
+                waiting.append(other["pkg"])
+    return sorted(seen), sorted(set(needs))
 
 
-def build_spdx_document(root: Path) -> dict[str, object]:
-    """Construct a deterministic SPDX 2.3 JSON document for `root`."""
-    files = list_tracked_files(root)
-    entries: list[dict[str, object]] = []
-    agg = hashlib.sha256()
-    for idx, fpath in enumerate(files, start=1):
-        rel = fpath.relative_to(root).as_posix()
-        digest = sha256_file(fpath)
-        agg.update(f"{rel}:{digest}\n".encode())
-        entries.append(
+def is_ours(crate: dict) -> bool:
+    """Whether it is of this repository, or of another one of the family."""
+    return crate["source"] is None or "//github.com/beonux/" in crate["source"]
+
+
+def source_of(crate: dict, repository: str) -> str:
+    """Where the source of a crate comes from."""
+    source = crate["source"]
+    if source is None:
+        return f"git+{repository}"
+    if source.startswith("git+"):
+        return re.sub(r"\?[^#]*", "", source).replace("#", "@")
+    return f"https://crates.io/api/v1/crates/{crate['name']}/{crate['version']}/download"
+
+
+def describe(crate: dict, name: str, repository: str, sums: dict[tuple[str, str], str]) -> dict:
+    """The entry of one crate."""
+    licence = (crate["license"] or "NOASSERTION").replace("/", " OR ")
+    entry = {
+        "SPDXID": name,
+        "name": crate["name"],
+        "versionInfo": crate["version"],
+        "supplier": OURS if is_ours(crate) else "NOASSERTION",
+        "downloadLocation": source_of(crate, repository),
+        "filesAnalyzed": False,
+        "licenseConcluded": licence,
+        "licenseDeclared": licence,
+        "copyrightText": "NOASSERTION",
+        "externalRefs": [
             {
-                "SPDXID": f"SPDXRef-File-{idx}",
-                "fileName": rel,
-                "checksums": [{"algorithm": "SHA256", "checksumValue": digest}],
+                "referenceCategory": "PACKAGE-MANAGER",
+                "referenceType": "purl",
+                "referenceLocator": f"pkg:cargo/{crate['name']}@{crate['version']}",
             }
-        )
-    tree_hash = agg.hexdigest()
-    return {
-        "spdxVersion": SPDX_VERSION,
+        ],
+    }
+    total = sums.get((crate["name"], crate["version"]))
+    if total:
+        entry["checksums"] = [{"algorithm": "SHA256", "checksumValue": total}]
+    return entry
+
+
+def relation(first: str, kind: str, second: str) -> dict:
+    """What one part is to another."""
+    return {"spdxElementId": first, "relationshipType": kind, "relatedSpdxElement": second}
+
+
+def crates_of_ours() -> dict:
+    """What Cargo says of this workspace, without the tools that are only for its own work."""
+    call = ("cargo", "metadata", "--locked", "--format-version=1", "--filter-platform=x86_64-unknown-linux-gnu")
+    metadata = json.loads(said_by(*call))
+    tools = {crate["id"] for crate in metadata["packages"] if crate["source"] is None and crate["name"] in TOOLS}
+    metadata["workspace_members"] = sorted(set(metadata["workspace_members"]) - tools)
+    return metadata
+
+
+def checksums() -> dict[tuple[str, str], str]:
+    """The checksum of each crate from outside, by its name and version."""
+    lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+    return {(part["name"], part["version"]): part["checksum"] for part in lock["package"] if "checksum" in part}
+
+
+def main() -> int:
+    """Write the list of parts to the standard output."""
+    metadata, sums = crates_of_ours(), checksums()
+    crates = {crate["id"]: crate for crate in metadata["packages"]}
+    seen, needs = needed_by(metadata)
+    first = min((crates[key] for key in metadata["workspace_members"]), key=lambda crate: len(crate["manifest_path"]))
+    names = {key: re.sub(r"[^\w.-]", "-", f"SPDXRef-{crates[key]['name']}-{crates[key]['version']}") for key in seen}
+    title = f"{first['name']}-{first['version']}"
+    kinds = {"normal": "DEPENDENCY_OF", "build": "BUILD_DEPENDENCY_OF"}
+    commit = said_by("git", "rev-parse", "HEAD").strip()
+    document = {
+        "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
-        "name": f"beonux-{REPO_NAME}",
-        "documentNamespace": f"{NAMESPACE_BASE}/{REPO_NAME}/{tree_hash[:16]}",
-        "creationInfo": {
-            "created": "2026-01-01T00:00:00Z",
-            "creators": ["Tool: beonux-sbom-0.0.1"],
-        },
-        "beonuxSchema": SCHEMA_VERSION,
-        "repository": f"beonux/{REPO_NAME}",
-        "fileCount": len(entries),
-        "treeSha256": tree_hash,
-        "files": entries,
+        "name": title,
+        "documentNamespace": f"{first['repository']}/parts/{first['version']}/{commit}",
+        "creationInfo": {"created": time_of_commit(), "creators": [f"Tool: beonux-sbom-{first['version']}"]},
+        "packages": [describe(crates[key], names[key], first["repository"], sums) for key in seen],
+        "relationships": [
+            *(relation("SPDXRef-DOCUMENT", "DESCRIBES", names[key]) for key in sorted(metadata["workspace_members"])),
+            *(relation(names[other], kinds[kind], names[crate]) for crate, other, kind in needs),
+        ],
     }
-
-
-def serialize_spdx(doc: dict[str, object]) -> str:
-    """Serialize an SPDX document deterministically."""
-    return json.dumps(doc, indent=2, sort_keys=True) + "\n"
-
-
-def compared_builds(root: Path) -> tuple[bool, int, str]:
-    """Build the SBOM twice and assert byte-for-byte reproducibility."""
-    first = serialize_spdx(build_spdx_document(root))
-    second_doc = build_spdx_document(root)
-    second = serialize_spdx(second_doc)
-    return first == second, int(second_doc["fileCount"]), str(second_doc["treeSha256"])
-
-
-def main(argv: list[str] | None = None) -> int:
-    """CLI entry point supporting `--verify` and `--output <path>`."""
-    args = argv if argv is not None else sys.argv[1:]
-    root = Path(__file__).resolve().parents[1]
-    if "--verify" in args:
-        ok, count, digest = compared_builds(root)
-        if not ok:
-            print("[sbom] FAIL: non-deterministic SBOM output", file=sys.stderr)
-            return 1
-        print(
-            f"[sbom] PASS: beonux/{REPO_NAME} SPDX-2.3 deterministic "
-            f"(files={count}, tree_sha256={digest[:16]}...)"
-        )
-        return 0
-    payload = serialize_spdx(build_spdx_document(root))
-    if "--output" in args:
-        out_path = Path(args[args.index("--output") + 1])
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(payload, encoding="utf-8")
-        return 0
-    sys.stdout.write(payload)
+    json.dump(document, sys.stdout, indent=2, ensure_ascii=False)
+    print()
+    print(f"parts: {len(seen)} crates, {sum(is_ours(crates[key]) for key in seen)} of them ours", file=sys.stderr)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())

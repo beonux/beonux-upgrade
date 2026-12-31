@@ -1,0 +1,29 @@
+Install a version of Beonux beside the one that runs, and go back.
+
+Usage: beonux-upgrade COMMAND
+
+  status [--json]
+      Show the version that runs, those on the disk, and the recovery system
+  check [--json] [--dry-run]
+      Look for a newer version
+  apply [--version VERSION] [--dry-run] [--reboot]
+      Install it beside this one, if both of its signatures are right
+  rollback [--dry-run] [--reboot]
+      Start the version before from now on
+  recovery status [--json]
+      Show the recovery system
+  recovery upgrade --source FILE --version VERSION [--sha256 SUM] [--dry-run]
+      Replace the recovery system
+  verify [--json]
+      Show how well this computer has started
+  health
+      Say whether the version that has just started may be kept
+  note
+      Remember a version that did not pass its trial
+  clean [--dry-run]
+      Remove what is left of old versions
+
+  -h, --help     Show this
+  -V, --version  Show the version
+
+man beonux-upgrade says more.

@@ -13,7 +13,7 @@ use crate::sysupdate::{
     run_sysupdate_with, set_boot_default_with, trigger_reboot_with, NOTHING_NEW,
 };
 use crate::trial::watch;
-use crate::version::{json_escape, parse_os_release, ReleaseChannel};
+use crate::version::{json_escape, parse_os_release};
 use std::io::Write;
 use std::path::Path;
 
@@ -35,25 +35,6 @@ pub(crate) fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
         .cloned()
         .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
     (pretty, image_id, version)
-}
-
-pub(crate) fn print_help<W: Write>(w: &mut W) {
-    let _ = writeln!(
-        w,
-        "beonux-upgrade {} - Atomic A/B OS & Recovery Partition Upgrade Utility\n\n\
-Usage:\n  \
-  beonux-upgrade status [--json]\n  \
-  beonux-upgrade check [--channel stable|testing] [--json] [--dry-run]\n  \
-  beonux-upgrade apply [--version <ver>] [--dry-run] [--reboot]\n  \
-  beonux-upgrade rollback [--dry-run] [--reboot]\n  \
-  beonux-upgrade recovery status [--json]\n  \
-  beonux-upgrade recovery upgrade --source <file> --version <ver> [--sha256 <hex>] [--dry-run]\n  \
-  beonux-upgrade verify [--json]\n  \
-  beonux-upgrade health\n  \
-  beonux-upgrade note\n  \
-  beonux-upgrade clean [--dry-run]",
-        env!("CARGO_PKG_VERSION")
-    );
 }
 
 pub(crate) fn run_verify<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W) -> u8 {
@@ -179,7 +160,6 @@ fn offer_json(ops: &dyn SystemOps, answer: String) -> String {
 
 pub(crate) fn run_check<W: Write, E: Write>(
     ops: &dyn SystemOps,
-    channel: ReleaseChannel,
     json: bool,
     dry_run: bool,
     stdout: &mut W,
@@ -193,8 +173,7 @@ pub(crate) fn run_check<W: Write, E: Write>(
     });
     match said {
         Ok(said) if said.is_empty() => {
-            let channel = channel.as_str();
-            let _ = writeln!(stdout, "Channel '{channel}' checked: system is up to date.");
+            let _ = writeln!(stdout, "This system is up to date.");
             0
         },
         Ok(said) => {

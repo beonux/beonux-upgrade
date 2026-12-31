@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Maintainer: Sebastien Rousseau <sebastienrousseau@users.noreply.github.com>
+pkgname=beonux-upgrade
+pkgver=0.0.1
+pkgrel=1
+pkgdesc='Try a new version of Beonux beside the one that runs, keep it or go back'
+arch=('x86_64' 'aarch64')
+url='https://github.com/beonux/beonux-upgrade'
+license=('MIT OR Apache-2.0')
+depends=('bash' 'curl' 'glibc' 'iproute2' 'libgcc' 'openssl' 'python' 'sudo' 'systemd')
+makedepends=('cargo')
+checkdepends=()
+optdepends=('beonux-recovery: repair a computer that does not start')
+# Cargo strips the program.
+options=('!debug' '!lto')
+source=("$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz"
+        "$url/releases/download/v$pkgver/$pkgname-$pkgver-crates.tar.gz")
+# scripts/release.sh writes the checksums of a release into its own copy of this file.
+sha256sums=('SKIP' 'SKIP')
+
+export CARGO_NET_OFFLINE=true
+
+# What the program says of its source does not name the folder of the build.
+_enter() {
+    cd "$srcdir/$pkgname-$pkgver" || return
+    export RUSTFLAGS="--remap-path-prefix=$srcdir=/usr/src"
+}
+
+build() {
+    _enter
+    make build
+}
+
+check() {
+    _enter
+    make test-package
+}
+
+package() {
+    _enter
+    make install PREFIX=/usr DESTDIR="$pkgdir"
+}

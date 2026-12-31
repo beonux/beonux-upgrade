@@ -1,5 +1,9 @@
 PREFIX ?= /usr/local
 DESTDIR ?=
+BASE = $(DESTDIR)$(PREFIX)
+# systemd looks for its files only here, whatever the prefix is.
+UNITS = $(DESTDIR)/usr/lib/systemd/system
+OWN_UNITS = beonux-health.service beonux-failed-version.service beonux-upgrade-check.service beonux-upgrade-check.timer
 
 .PHONY: complexity check docs test coverage bench build install clean
 
@@ -9,7 +13,9 @@ complexity:
 
 check:
 	@python3 scripts/check-diagrams.py
-	@bash -n bin/beonux-update
+	@bash -n bin/beonux-update scripts/release.sh scripts/try_package.sh
+	@bash -n pkg/arch/PKGBUILD
+	@python3 -I scripts/check_inventory.py
 	@python3 scripts/check-readme.py
 	@python3 scripts/check-name.py
 	@python3 scripts/check_names.py
@@ -24,34 +30,60 @@ docs:
 test: check docs
 	@cargo test
 	@python3 -m unittest discover -s tests -v
+	@$(MAKE) --no-print-directory verify-install
 
 coverage:
 	@bash scripts/coverage.sh
 	@python3 scripts/coverage.py
 
 bench:
-	@bash scripts/bench.sh
+	@cargo bench --locked
 
 build:
-	@cargo build --release
+	@cargo build --release --locked
+
+# What a recipe for a package can test: nothing but Cargo, and no network.
+test-package:
+	@cargo test --release --locked
 
 install: build
-	@install -Dm0755 target/release/beonux-upgrade "$(DESTDIR)$(PREFIX)/bin/beonux-upgrade"
-	@install -Dm0755 bin/beonux-update "$(DESTDIR)$(PREFIX)/bin/beonux-update"
-	@install -Dm0644 systemd/system/beonux-health.service "$(DESTDIR)/usr/lib/systemd/system/beonux-health.service"
-	@install -Dm0644 systemd/system/beonux-failed-version.service "$(DESTDIR)/usr/lib/systemd/system/beonux-failed-version.service"
-	@install -Dm0644 systemd/system/beonux-upgrade-check.service "$(DESTDIR)/usr/lib/systemd/system/beonux-upgrade-check.service"
-	@install -Dm0644 systemd/system/beonux-upgrade-check.timer "$(DESTDIR)/usr/lib/systemd/system/beonux-upgrade-check.timer"
-	@install -Dm0644 -t "$(DESTDIR)/usr/lib/sysupdate.d" systemd/sysupdate.d/*.transfer
-	@install -Dm0644 -t "$(DESTDIR)/usr/lib/repart.d" systemd/repart.d/*.conf
+	@install -Dm755 target/release/beonux-upgrade "$(BASE)/bin/beonux-upgrade"
+	@install -Dm755 bin/beonux-update "$(BASE)/bin/beonux-update"
+	@install -Dm644 -t "$(BASE)/share/man/man8" man/beonux-upgrade.8 man/beonux-update.8
+	@install -Dm644 -t "$(BASE)/share/licenses/beonux-upgrade" LICENSES/MIT.txt LICENSES/Apache-2.0.txt
+	@install -Dm644 -t "$(UNITS)" $(addprefix systemd/system/,$(OWN_UNITS))
+	@sed -i 's|/usr/bin/beonux-upgrade|$(PREFIX)/bin/beonux-upgrade|g' $(foreach unit,$(OWN_UNITS),"$(UNITS)/$(unit)")
+	@install -Dm644 -t "$(DESTDIR)/usr/lib/sysupdate.d" systemd/sysupdate.d/*.transfer
+	@install -Dm644 -t "$(DESTDIR)/usr/lib/repart.d" systemd/repart.d/*.conf
+
+# Takes away what `make install` has put there, and no file of anybody else.
+uninstall:
+	@rm -f "$(BASE)/bin/beonux-upgrade" "$(BASE)/bin/beonux-update" \
+		"$(BASE)/share/man/man8/beonux-upgrade.8" "$(BASE)/share/man/man8/beonux-update.8" \
+		"$(BASE)/share/licenses/beonux-upgrade/MIT.txt" "$(BASE)/share/licenses/beonux-upgrade/Apache-2.0.txt" \
+		$(foreach unit,$(OWN_UNITS),"$(UNITS)/$(unit)") \
+		$(foreach file,$(notdir $(wildcard systemd/sysupdate.d/*.transfer)),"$(DESTDIR)/usr/lib/sysupdate.d/$(file)") \
+		$(foreach file,$(notdir $(wildcard systemd/repart.d/*.conf)),"$(DESTDIR)/usr/lib/repart.d/$(file)")
+	@[ ! -d "$(BASE)/share/licenses/beonux-upgrade" ] || rmdir --ignore-fail-on-non-empty "$(BASE)/share/licenses/beonux-upgrade"
+
+verify-install:
+	@$(MAKE) --no-print-directory verify-prefix PREFIX=/usr/local
+	@$(MAKE) --no-print-directory verify-prefix PREFIX=/usr
+
+verify-prefix:
+	@stage="$$(mktemp -d)" && trap 'rm -rf "$$stage"' EXIT && \
+		$(MAKE) --no-print-directory install DESTDIR="$$stage" && \
+		python3 -I scripts/check_install.py "$$stage" "$(PREFIX)" && \
+		python3 -I scripts/check_manual.py man/beonux-upgrade.8 "$$stage$(PREFIX)/bin/beonux-upgrade" && \
+		python3 -I scripts/check_manual.py man/beonux-update.8 "$$stage$(PREFIX)/bin/beonux-update" && \
+		$(MAKE) --no-print-directory uninstall DESTDIR="$$stage" && \
+		{ test -z "$$(find "$$stage" -type f)" || { echo "uninstall leaves files behind" >&2; exit 1; }; }
+
+.PHONY: test-package uninstall verify-install verify-prefix
 
 clean:
 	@cargo clean
 
-.PHONY: telemetry
-telemetry:
-	@python3 scripts/observability.py
-
 .PHONY: sbom
 sbom:
-	@python3 scripts/sbom.py --verify
+	@python3 -I scripts/sbom.py

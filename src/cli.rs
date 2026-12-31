@@ -1,20 +1,18 @@
-//! `cli.rs` module for `beonux-upgrade`.
+//! The words on the command line.
 
 #![forbid(unsafe_code)]
 
-use crate::version::ReleaseChannel;
 use std::path::PathBuf;
 
 /// Recovery subcommand action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RecoveryAction {
-    /// Variant of `beonux-upgrade` enum.
+    /// Show the version that runs, those on the disk and the recovery system.
     Status {
-        /// Emit structured JSON output.
         /// Emit structured JSON output.
         json: bool,
     },
-    /// Variant of `beonux-upgrade` enum.
+    /// Replace the recovery system.
     Upgrade {
         /// Path to the recovery UKI image file.
         source: PathBuf,
@@ -30,22 +28,19 @@ pub enum RecoveryAction {
 /// Parsed `beonux-upgrade` CLI command.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    /// Variant of `beonux-upgrade` enum.
+    /// Show the version that runs, those on the disk and the recovery system.
     Status {
-        /// Emit structured JSON output.
         /// Emit structured JSON output.
         json: bool,
     },
-    /// Variant of `beonux-upgrade` enum.
+    /// Look for a newer version.
     Check {
-        /// Release channel to query.
-        channel: ReleaseChannel,
         /// Emit structured JSON output.
         json: bool,
         /// Preview actions without modifying the system.
         dry_run: bool,
     },
-    /// Variant of `beonux-upgrade` enum.
+    /// Install a version beside the one that runs.
     Apply {
         /// Optional pinned target version.
         version: Option<String>,
@@ -54,16 +49,16 @@ pub enum Command {
         /// Trigger an automatic reboot on completion.
         reboot: bool,
     },
-    /// Variant of `beonux-upgrade` enum.
+    /// Start the version before from now on.
     Rollback {
         /// Preview actions without modifying the system.
         dry_run: bool,
         /// Trigger reboot after rollback.
         reboot: bool,
     },
-    /// Variant of `beonux-upgrade` enum.
+    /// Look at the recovery system, or replace it.
     Recovery(RecoveryAction),
-    /// Variant of `beonux-upgrade` enum.
+    /// Show how well this computer has started.
     Verify {
         /// Emit structured JSON output.
         json: bool,
@@ -72,19 +67,19 @@ pub enum Command {
     Health,
     /// Write down a newer version that was started here and never approved.
     Note,
-    /// Variant of `beonux-upgrade` enum.
+    /// Remove what is left of old versions.
     Clean {
         /// Preview cleanup without deleting artifacts.
         dry_run: bool,
     },
-    /// Variant of `beonux-upgrade` enum.
+    /// Print the version.
     Version,
-    /// Variant of `beonux-upgrade` enum.
+    /// Print the help.
     Help,
 }
 
 impl Command {
-    /// Public API item in `beonux-upgrade`.
+    /// Read the words behind the name of the program, which is the first one.
     pub fn parse<I, S>(args: I) -> Result<Self, String>
     where
         I: IntoIterator<Item = S>,
@@ -141,27 +136,16 @@ fn value(args: &mut std::slice::Iter<'_, String>, missing: &str) -> Result<Strin
 }
 
 fn parse_check(rest: &[String]) -> Result<Command, String> {
-    let mut channel = ReleaseChannel::Stable;
     let mut json = false;
     let mut dry_run = false;
-    let mut args = rest.iter();
-    while let Some(arg) = args.next() {
+    for arg in rest {
         match arg.as_str() {
             "--json" => json = true,
             "--dry-run" => dry_run = true,
-            "--channel" => {
-                let val = value(&mut args, "--channel requires a value")?;
-                channel =
-                    ReleaseChannel::parse(&val).ok_or_else(|| format!("unknown channel: {val}"))?;
-            },
             other => return Err(format!("unknown flag for check: {other}")),
         }
     }
-    Ok(Command::Check {
-        channel,
-        json,
-        dry_run,
-    })
+    Ok(Command::Check { json, dry_run })
 }
 
 fn parse_apply(rest: &[String]) -> Result<Command, String> {

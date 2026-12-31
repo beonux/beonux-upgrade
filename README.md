@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
 
 <p align="center">
   <img src="https://cloudcdn.pro/beonux-icons/v1/logos/beonux-icons.svg" alt="Beonux b logo" width="128" />
@@ -7,7 +7,7 @@
 <h1 align="center">beonux-upgrade</h1>
 
 <p align="center">
-  See what booted, inspect the services that started and find out what must pass before Beonux accepts an update.
+  Try a new version of Beonux beside the one you use. Keep it, or go back.
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <a href="DEVELOPMENT.md"><img src="https://img.shields.io/badge/docs-guide-4349C8?style=for-the-badge&amp;labelColor=555555&amp;logo=readthedocs" alt="Docs" height="28" /></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/beonux/beonux-upgrade"><img src="https://img.shields.io/ossf-scorecard/github.com/beonux/beonux-upgrade?style=for-the-badge&amp;label=OpenSSF%20Scorecard&amp;logo=openssf" alt="OpenSSF Scorecard" height="28" /></a>
   <a href="https://www.bestpractices.dev/projects/19076"><img src="https://img.shields.io/cii/percentage/19076?style=for-the-badge&amp;label=OpenSSF%20Best%20Practices&amp;logo=openssf" alt="OpenSSF Best Practices" height="28" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge" alt="License: MIT" height="28" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg?style=for-the-badge" alt="License: MIT OR Apache-2.0" height="28" /></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/Rust-93450a.svg?style=for-the-badge&amp;logo=linux" alt="Rust" height="28" /></a>
 </p>
 
@@ -60,30 +60,34 @@
 
 ## Install
 
-The image provides its own control command. This repository contains the Rust preview and systemd definitions. Build it locally to inspect the interface without replacing the installed command.
+The image of Beonux contains both programs. Nothing is released apart from it yet. To build them yourself:
 
 ```sh
 git clone --branch feat/v0.0.1 https://github.com/beonux/beonux-upgrade.git
 cd beonux-upgrade
+make build
+sudo make install
 ```
+
+`sudo make uninstall` takes everything away again. [Packaging](docs/PACKAGING.md) has a recipe for Arch Linux.
 
 ---
 
 ## Requirements
 
-Build with Git, Make, Python 3, Rust 1.85 or later, Cargo and Clippy. For meaningful diagnostics use a Beonux test system with systemd, util-linux and iproute2. The control program has no third-party Rust dependencies. The service expects /usr/bin/beonux-upgrade. Use PREFIX=/usr when packaging the units in a staging directory.
+To build: Rust 1.85 or later and Make. To run: systemd, openssl, curl, iproute2, Bash and Python 3, on a system that is laid out like Beonux. The only crate it uses is our own. [Each has its reason](docs/DEPENDENCIES.md).
 
 ---
 
 ## Quick Start
 
 ```sh
-make build
-./target/release/beonux-upgrade --help
-./target/release/beonux-upgrade status
+beonux-update                      # a menu: look for an update, keep it, go back
+beonux-upgrade status              # what runs, and what is on the disk
+beonux-upgrade apply --dry-run     # what an update would do
 ```
 
-Read the image version, boot entry count and recovery status first. The command examines the current host. Without administrator rights it says that it may not look at the boot entries. Missing image metadata appears as `unknown`. Use a Beonux guest to check a specific build.
+[The manual](docs/USER-MANUAL.md) goes through an update step by step.
 
 ---
 
@@ -131,20 +135,21 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 
 | Area | Capability | Status |
 | :--- | :--- | :--- |
-| Updates | Check the running version and the next boot | Integration testing |
-| System image | Choose a CPU profile and inspect the protected system files | Build recipe |
-| Live USB | Try the desktop before choosing a disk | Preview |
+| Updates | Install a version beside this one, try it once, keep it or go back | Tested on a virtual computer |
+| Signatures | Two of them, by two methods, before anything is written | Tested on a virtual computer |
+| Recovery system | Replace it in one step | Tested; the image does not contain one yet |
 
 ---
 
 ## Ecosystem comparison
 
-| Project | Start here for | What you get | What you need |
-| :--- | :---: | :---: | :---: |
-| Rust preview | Checking status | Local diagnostics | Cargo |
-| Image wrapper | Reviewing update execution | systemd-sysupdate calls | A provisioned test image |
+| Program | For | What it does |
+| :--- | :--- | :--- |
+| `beonux-update` | People | Asks what to do, in English and French |
+| `beonux-upgrade` | Scripts, and the program above | One command for each step, with answers in JSON |
+| [beonux-recovery](https://github.com/beonux/beonux-recovery) | A computer that does not start | Repairs it from a USB key |
 
-See [the comparison](docs/COMPARISON.md) for the evidence and limits.
+[The comparison](docs/COMPARISON.md) has other systems beside it.
 
 ---
 
@@ -152,9 +157,10 @@ See [the comparison](docs/COMPARISON.md) for the evidence and limits.
 
 | Scenario | Result | Environment |
 | :--- | ---: | :--- |
-| Failed boot to fallback | No verified recovery time | An isolated VM with two bootable entries |
+| Read the list of an update | 0.8 µs | Ryzen AI 9 HX 370, 31 December 2026 |
+| Choose the way back | 0.2 µs | The same |
 
-See [how to measure it](docs/BENCHMARKS.md).
+Not measured yet: the time from a failed start back to the version before. See [how to measure](docs/BENCHMARKS.md).
 
 ---
 
@@ -184,32 +190,26 @@ Use `status` to inspect boot entries, `recovery status` to check the recovery im
 
 ## Configuration
 
-Read [the boot counter](systemd/sysupdate.d/90-uki.transfer), [root transfer](systemd/sysupdate.d/30-root.transfer) and [health service](systemd/system/beonux-health.service) together. The source image declares a separate `usr` partition while these transfer definitions target `root`. Verify the mapping and release payloads before enabling updates.
+There is no settings file of our own. [The transfer files](systemd/sysupdate.d/) say where an update comes from and which partition each part goes to, and a file of the same name in `/etc/sysupdate.d/` counts more. `/etc/beonux/update-key.pem` replaces the key for the second signature.
 
 ---
 
 ## Examples
 
-On the test host, compare what the utility reports with the underlying services.
-
 ```sh
-./target/release/beonux-upgrade status --json
-./target/release/beonux-upgrade recovery status
-./target/release/beonux-upgrade check --dry-run
-./target/release/beonux-upgrade apply --dry-run
-./target/release/beonux-upgrade verify
-bootctl list
-systemctl status beonux-health.service
-ss -tulnp
+sudo beonux-upgrade status --json
+sudo beonux-upgrade check --json
+sudo beonux-upgrade verify
+beonux-upgrade rollback --dry-run
 ```
 
-A missing `ss` is an unknown result. A successful empty listing describes a single moment. It cannot establish a permanent network policy.
+`man beonux-upgrade` and `man beonux-update` have every command and option.
 
 ---
 
 ## When not to use beonux-upgrade
 
-Do not use this preview to update your only computer or to recover personal files. Boot selection and data backups solve different problems.
+On another system than Beonux: it expects its partitions. And it is no backup: it keeps two versions of the system and one copy of your files.
 
 ---
 
@@ -217,36 +217,39 @@ Do not use this preview to update your only computer or to recover personal file
 
 ```sh
 make test
+make coverage
 ```
 
-Record the image hashes, entry names and boot counters before and after every trial. Keep the VM console log. Repeat with an unavailable greeter and a failed service. Verify a successful fallback and an unchanged test file before reporting a recovery time.
+[The guide](DEVELOPMENT.md) lists every command and what it needs. `.devcontainer/` has the tools.
 
 ---
 
 ## Security
 
-Inspect the update source, image identity and signing policy independently. The [interactive update wrapper](bin/beonux-update) offers a one-boot trial, confirmation and rollback. Choose the separate developer-tools action to update mise runtimes and refresh the search index.
+Nothing is installed without two right signatures, a new version has to pass a trial, and no program listens on the network. [The threat model](docs/THREAT_MODEL.md) says what is covered and what is not.
 
-Use [beonux-upgrade security policy](SECURITY.md) for vulnerability reports. Keep sensitive findings out of public issues.
+Report a weakness [privately](SECURITY.md); you get an answer within 14 days.
 
 ---
 
 ## Documentation
 
-- [CLI implementation](src/main.rs) and [argument handling](src/lib.rs)
-- [Transfer definitions](systemd/sysupdate.d/)
-- [systemd boot assessment](https://systemd.io/AUTOMATIC_BOOT_ASSESSMENT/)
-- [Desktop tour and full-size screenshots](https://github.com/beonux/beonux-shell/tree/main#see-it-in-action)
-- [Beonux organisation](https://github.com/beonux)
+- [User manual](docs/USER-MANUAL.md)
+- [Architecture](docs/ARCHITECTURE.md), and [decisions](docs/adr)
+- [Packaging, for distributions](docs/PACKAGING.md)
+- [Dependencies, each with its reason](docs/DEPENDENCIES.md)
+- [The guide for developers](DEVELOPMENT.md), and [the plan](docs/IMPLEMENTATION-PLAN.md)
+- [How to contribute](CONTRIBUTING.md), and [where to ask](SUPPORT.md)
+- [Beonux handbook](https://wiki.beonux.com/)
 
 ---
 
 ## Stability guarantees
 
-The command set and output are preview interfaces. Avoid parsing human-readable output for unattended upgrades.
+None before the first release: everything can change. From then on the changelog names whatever stops working as before: a command, an option, a status at the end, or a field in the JSON. The oldest Rust that builds it is the one of Debian Stable, and CI tests that.
 
 ---
 
 ## License
 
-The [MIT licence](LICENSE) covers this repository’s original work. The [Beonux Icons licence](https://github.com/beonux/beonux-icons/blob/main/LICENSE) sets separate terms for artwork. Third-party assets retain their own notices.
+[MIT or Apache 2.0](LICENSE), at your choice. The [Beonux Icons licence](https://github.com/beonux/beonux-icons/blob/main/LICENSE) sets separate terms for artwork.

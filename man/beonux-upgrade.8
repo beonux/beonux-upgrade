@@ -1,0 +1,111 @@
+.\" SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+.\" SPDX-License-Identifier: MIT OR Apache-2.0
+.TH BEONUX-UPGRADE 8 2026-12-31 "beonux-upgrade 0.0.1" "System Administration"
+.SH NAME
+beonux-upgrade \- install a version of Beonux beside the one that runs, and go back
+.SH SYNOPSIS
+.B beonux-upgrade
+.I command
+.RI [ options ]
+.SH DESCRIPTION
+Beonux keeps two versions of the system on the disk.
+A new one is written beside the one that runs and tried at the next start.
+Your files are not part of it.
+.PP
+To update this computer, use
+.BR beonux-update (8),
+which asks what to do and calls this program.
+Commands that change something, and those that look at the start partition, need an administrator.
+.SH COMMANDS
+.TP
+.BR status " [" \-\-json ]
+Show the version that runs, those on the disk, the recovery system, and a version that did not start well.
+.TP
+.BR check " [" \-\-json "] [" \-\-dry\-run ]
+Look for a newer version and print its number.
+A version that did not pass its trial here is left out.
+.TP
+.BR apply " [" \-\-version " \fIversion\fR] [" \-\-dry\-run "] [" \-\-reboot ]
+Install the newest version, or the one that is named, if both signatures on its list of files are right.
+.TP
+.BR rollback " [" \-\-dry\-run "] [" \-\-reboot ]
+Start the version before from now on.
+Only one that has passed its trial is chosen.
+.TP
+.BR "recovery status" " [" \-\-json ]
+Show whether the recovery system is there, and which version it is.
+.TP
+.BR "recovery upgrade" " " \-\-source " \fIfile\fR " \-\-version " \fIversion\fR [" \-\-sha256 " \fIsum\fR] [" \-\-dry\-run ]
+Replace the recovery system with a file, if its checksum is the one that is named.
+.TP
+.BR verify " [" \-\-json ]
+Show how well this computer has started: each check, and whether it passed.
+.TP
+.B health
+Wait for up to a minute, and end with 0 if the version that has just started may be kept.
+A service of the system runs this.
+.TP
+.B note
+Remember a version that was started and never passed its trial.
+A service of the system runs this at each start.
+.TP
+.BR clean " [" \-\-dry\-run ]
+Remove what is left of old versions.
+.SH OPTIONS
+.TP
+.B \-\-json
+Print the answer for another program.
+.TP
+.B \-\-dry\-run
+Show what would be called, and change nothing.
+.TP
+.B \-\-reboot
+Restart the computer when it is done.
+.TP
+.BR \-h ", " \-\-help
+Show the commands and options.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SH EXIT STATUS
+.TP
+.B 0
+It is done.
+.TP
+.B 1
+It is not, and the reason is on the standard error.
+.TP
+.B 3
+The second signature of an update is not right.
+Nothing was installed.
+.TP
+.B 4
+The signatures of an update could not be fetched.
+Nothing was installed.
+.SH FILES
+.TP
+.I /etc/beonux/update\-key.pem
+The public key for the second signature, if it is not the one of the system in
+.IR /usr/share/beonux/keys/update\-key.pem .
+.TP
+.I /usr/lib/sysupdate.d/
+Where updates come from, and where they go.
+.TP
+.I /var/lib/beonux/failed\-version
+The version that did not pass its trial, and why.
+.TP
+.I /efi/EFI/Linux/
+One file for each version that can start.
+.SH EXAMPLES
+.EX
+beonux\-upgrade status
+beonux\-upgrade apply \-\-dry\-run
+beonux\-upgrade rollback \-\-dry\-run
+.EE
+.SH REPORTING BUGS
+https://github.com/beonux/beonux\-upgrade/issues
+.SH SEE ALSO
+.BR beonux-update (8),
+.BR beonux-recovery (8),
+.BR systemd-sysupdate (8),
+.BR bootctl (1)

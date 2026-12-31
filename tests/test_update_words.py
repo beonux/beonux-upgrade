@@ -35,6 +35,11 @@ class TestUpdateWords(unittest.TestCase):
             self.assertIn(line, english)
             self.assertNotIn(line, french)
 
+    def test_the_version_is_the_one_of_the_package(self):
+        """The long and the short option print one line."""
+        for option in ("--version", "-V"):
+            self.assertEqual(window("C", option), "beonux-update 0.0.1\n")
+
     def test_a_person_reads_which_version_did_not_start_well(self):
         """A damaged or empty note says nothing."""
         for language, words in (("en_GB.UTF-8", "Version 0.0.2 did not start well"), ("fr_FR.UTF-8", "La version 0.0.2 n’a pas")):

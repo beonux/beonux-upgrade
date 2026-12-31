@@ -1,0 +1,8 @@
+// SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// The packages that CI installs for its checks. See DEVELOPMENT.md.
+{
+  "name": "beonux-upgrade",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "ubuntu"
+}

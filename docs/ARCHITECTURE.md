@@ -1,68 +1,55 @@
-# Architecture: Beonux Atomic A/B Upgrade & Recovery Engine (`beonux-upgrade`)
+# Architecture (`beonux-upgrade`)
 
-## Overview
+A new version of Beonux is written beside the one that runs and tried once. It stays only if it starts well and the person keeps it. Two programs do this, and systemd does the writing.
 
-`beonux/beonux-upgrade` provides the Rust A/B update engine, SHA-256 manifest verifier, health checker, and atomic recovery partition updater.
-Every build, test, and supply-chain verification step executes
-deterministically with zero unapproved third-party dependencies.
+| File | What it is |
+| :--- | :--- |
+| `bin/beonux-update` | What a person uses: a menu and four options, in English and French |
+| `src/` | `beonux-upgrade`, which looks for a version, checks its signatures, chooses the way back and watches the first start |
+| `systemd/sysupdate.d/` | Where the files of an update come from, and which partition each goes to |
+| `systemd/system/` | The watch over a new version, the note about a failed one, and a daily look for updates |
+| `systemd/repart.d/` | Gives the partition with your files the rest of the disk |
 
-## System Boundaries
+## From a new version to one that is kept
 
 ```mermaid
 %%{init: {"flowchart": {"nodeSpacing": 48, "rankSpacing": 76}}}%%
 flowchart TB
-    SRC["<b>Sources</b><br/>Code and configuration"]:::ingress
-    TEST["<b>Tests and fuzzing</b><br/>tests/ and fuzz/"]:::security
-    LIST["<b>Contents list</b><br/>The SBOM"]:::security
-    REPORT["<b>Report</b><br/>beonux.telemetry.v1 JSON"]:::storage
-    CI["<b>CI</b><br/>Pinned actions and CodeQL"]:::control
-    SRC --> TEST
-    SRC --> LIST
-    TEST --> REPORT
-    LIST --> REPORT
-    REPORT --> CI
+    LIST["<b>List of an update</b><br/>From the server"]:::ingress
+    SIGN["<b>Two signatures</b><br/>OpenPGP and ML-DSA"]:::security
+    WRITE["<b>systemd-sysupdate</b><br/>Writes the other half"]:::storage
+    TRY["<b>First start</b><br/>A trial"]:::control
+    HEALTH["<b>health</b><br/>Up to one minute"]:::security
+    KEEP["<b>Kept</b><br/>Starts from now on"]:::storage
+    BACK["<b>The version before</b><br/>Failure is noted"]:::storage
+    LIST --> SIGN
+    SIGN --> WRITE
+    WRITE --> TRY
+    TRY --> HEALTH
+    HEALTH -->|well| KEEP
+    HEALTH -.->|not well| BACK
     classDef ingress fill:#E8F0FE,stroke:#1D4ED8,stroke-width:2px,color:#0F172A
     classDef control fill:#FEF3E2,stroke:#9A4A00,stroke-width:2px,color:#0F172A
     classDef security fill:#E7F6EC,stroke:#166534,stroke-width:2px,color:#0F172A
     classDef storage fill:#EEF2F6,stroke:#334155,stroke-width:2px,color:#0F172A
 ```
 
-Figure 1. What checks a change - tests, fuzzing and the list of contents each report their result, and CI runs them for every change.
+Figure 1. The way of an update - nothing is written before both signatures are
+right, and the version before stays until the new one has started well.
 
-**Legend:** blue is what goes in, green is a check, grey is what is kept, amber
-is what runs the checks. A solid line shows the order.
+**Legend:** blue is what comes from outside, green is a check, amber is a trial,
+grey is what is written. A solid line is the good way, a dotted line the one
+back.
 
-**Terms & units:** CI: continuous integration, the checks GitHub runs. CodeQL:
-GitHub's code scanner. Fuzzing: running code on made-up input to find faults.
-JSON: a text format for data. SBOM: software bill of materials, the list of contents. SHA-256: a
-fingerprint of 256 bits.
+**Terms & units:** ML-DSA: a signature that a quantum computer cannot forge.
+OpenPGP: the older signature, which systemd checks.
 
-## Core Components
+## Rules that hold
 
-- **Domain Boundary:** EFI System Partition (`/efi`), A/B UKI boot slots, recovery staging directory, and `systemd-sysupdate` CLI boundary.
-- **Decisions (`beonux-decisions`):** Which copy a rollback starts is decided by
-  `is_fallback`, and whether a new system may be kept by `has_passed_trial`, both in
-  [beonux-decisions](https://github.com/beonux/beonux-decisions), pinned by commit. It is our own
-  crate and the only dependency.
-- **Trial (`src/trial.rs`):** `beonux-upgrade health` looks once a second for up to a minute and
-  asks `has_passed_trial` each time. It recognises a restarted login screen by the ID systemd
-  gives each start of greetd, which exits when its login screen does.
-- **Fuzzing (`fuzz/`):** ClusterFuzzLite targets with deterministic seed corpora
-  for continuous PR and batch fuzzing.
-- **Localization (`scripts/i18n_catalog.py` or `src/i18n.rs`):** Zero-dependency
-  6-locale catalog (`en-GB` default, `en-US`, `fr-FR`, `de-DE`, `es-ES`, `ja-JP`)
-  with verified placeholder parity.
-- **Supply Chain & Observability (`scripts/sbom.py`, `scripts/observability.py`):**
-  Deterministic SPDX 2.3 JSON SBOM generation, REUSE 3.3 licensing metadata, and
-  structured `beonux.telemetry.v1` JSON output.
+1. Nothing is installed without both signatures, on an image that has the second key.
+2. The way back starts an older version that has passed its trial, never a newer one. `beonux-decisions` decides that, and whether a version has passed. Its rules are proved there; the code here that reads the disk is tested.
+3. A version that failed here is not offered again.
+4. No program here listens on the network. Only `check` and `apply` ask a server.
+5. Every call to the system goes through one trait, `SystemOps`, so that a test can stand in for each of them.
 
-## Key Engineering Invariants
-
-1. **Hermetic & Reproducible:** Repeated builds and SBOM generations produce
-   byte-identical outputs.
-2. **Fail Safe:** Every state transition validates inputs and digests before
-   mutating persistent state.
-3. **Zero Listening Ports:** No runtime component opens an unauthenticated
-   network listener.
-4. **100% Verification Discipline:** Automated tests, fuzzing,
-   linting, and benchmarks run as blocking CI gates.
+[Decisions](adr) says why.

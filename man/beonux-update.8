@@ -1,0 +1,76 @@
+.\" SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+.\" SPDX-License-Identifier: MIT OR Apache-2.0
+.TH BEONUX-UPDATE 8 2026-12-31 "beonux-update 0.0.1" "System Administration"
+.SH NAME
+beonux-update \- update Beonux, keep the new version or go back
+.SH SYNOPSIS
+.B beonux-update
+.RI [ options ]
+.SH DESCRIPTION
+Without an option it shows the version of this computer and asks what to do.
+.PP
+A new version is installed beside the one that runs.
+Restart the computer to try it.
+If you do not keep it there, the version from before starts again at the restart after that.
+Your files stay as they are.
+.PP
+It asks for the password of an administrator when it needs one.
+It speaks English, and French if that is your language.
+.SH OPTIONS
+.TP
+.B \-\-about
+Show what is known about this version, and change nothing.
+.TP
+.B \-\-try\-once
+Look for an update, install it, and try it at the next start.
+The computer is not restarted by itself.
+.TP
+.B \-\-keep
+Keep the version that you are trying, and start it from now on.
+.TP
+.B \-\-return\-previous
+Start the version before from now on.
+.TP
+.BI \-\-efi " folder"
+Where the partition with the start files is, instead of
+.IR /efi .
+.TP
+.B \-\-dry\-run
+Show what would be called, and change nothing.
+.TP
+.BR \-h ", " \-\-help
+Show the options.
+.TP
+.BR \-V ", " \-\-version
+Show the version.
+.SH ENVIRONMENT
+.TP
+.B BEONUX_EFI_DIR
+The same as
+.BR \-\-efi ,
+which counts more.
+.TP
+.BR LC_ALL ", " LC_MESSAGES ", " LANG
+The language.
+.SH EXIT STATUS
+.TP
+.B 0
+It is done, or you closed the menu.
+.TP
+.B 1
+It is not, and the reason is on the standard error.
+.TP
+.BR 3 ", " 4
+A signature of the update is not right, or did not arrive.
+Nothing was installed.
+.SH EXAMPLES
+.EX
+beonux\-update
+beonux\-update \-\-try\-once
+beonux\-update \-\-keep
+.EE
+.SH REPORTING BUGS
+https://github.com/beonux/beonux\-upgrade/issues
+.SH SEE ALSO
+.BR beonux-upgrade (8),
+.BR beonux-recovery (8)

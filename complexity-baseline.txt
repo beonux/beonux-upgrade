@@ -10,8 +10,6 @@ scripts/coverage.py::commands_of cognitive=16 cyclomatic=11
 src/cli.rs::parse_owned cyclomatic=16
 src/cli.rs::parse_recovery_upgrade cyclomatic=12
 src/health.rs::run_health_checks_with sloc=63
-src/i18n.rs::extract_placeholders cognitive=20 halstead=36.8
-src/i18n.rs::translate cyclomatic=51 sloc=129
 src/lib.rs lines=1026
 src/lib.rs::a_file_that_cannot_be_read_or_written_is_an_error sloc=109
 src/lib.rs::every_command_is_read_and_a_wrong_one_is_refused sloc=121

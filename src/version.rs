@@ -6,34 +6,6 @@ use beonux_decisions::version_rank;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-/// Release channel for A/B upgrades.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReleaseChannel {
-    /// Variant of `beonux-upgrade` enum.
-    Stable,
-    /// Variant of `beonux-upgrade` enum.
-    Testing,
-}
-
-impl ReleaseChannel {
-    /// Public API item in `beonux-upgrade`.
-    pub fn parse(input: &str) -> Option<Self> {
-        match input.trim().to_ascii_lowercase().as_str() {
-            "stable" | "release" => Some(Self::Stable),
-            "testing" | "next" | "dev" => Some(Self::Testing),
-            _ => None,
-        }
-    }
-
-    /// Public API item in `beonux-upgrade`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Stable => "stable",
-            Self::Testing => "testing",
-        }
-    }
-}
-
 /// Compare two dotted numeric version strings (e.g. `0.0.999` vs `0.1.0`)
 /// using numeric segment ordering matching `systemd-sysupdate` / `strverscmp`.
 pub fn compare_versions(a: &str, b: &str) -> Result<Ordering, String> {

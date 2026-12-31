@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# The hooks call the make targets that CI calls, so nothing is fetched and no second list of versions stands here.
+# Once: pre-commit install --hook-type pre-commit --hook-type pre-push
+repos:
+  - repo: local
+    hooks:
+      - id: quick
+        name: make check
+        entry: make check
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+      - id: test
+        name: make test
+        entry: make test
+        language: system
+        pass_filenames: false
+        stages: [pre-push]

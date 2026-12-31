@@ -132,7 +132,7 @@ class TestChecks(unittest.TestCase):
 
     def test_the_two_reports_run_by_themselves(self) -> None:
         """The two reports end well when they are started by themselves."""
-        names = ("observability.py", "sbom.py")
+        names = ("check_versions.py", "sbom.py")
         for path in filter(Path.is_file, (ROOT / "scripts" / name for name in names)):
             done = subprocess.run(
                 [sys.executable, str(path)],

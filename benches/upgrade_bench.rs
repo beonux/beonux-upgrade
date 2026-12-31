@@ -1,4 +1,4 @@
-//! Zero-dependency performance benchmark harness covering 100% of `beonux-upgrade` features.
+//! Zero-dependency performance benchmark harness of what `beonux-upgrade` reads.
 
 #![forbid(unsafe_code)]
 #![deny(clippy::all)]
@@ -6,7 +6,6 @@
 
 use beonux_upgrade::cli::Command;
 use beonux_upgrade::health::count_non_loopback_sockets;
-use beonux_upgrade::i18n::{format_message, translate, Locale, MessageKey};
 use beonux_upgrade::manifest::{parse_sha256sums, resolve_latest_bundle, sha256_bytes};
 use beonux_upgrade::recovery::render_recovery_loader_entry;
 use beonux_upgrade::slots::{parse_uki_slot, select_rollback_slot};
@@ -36,7 +35,7 @@ fn bench<F: FnMut()>(name: &str, limit: f64, iterations: u32, mut f: F) -> bool 
 
 fn main() -> ExitCode {
     let mut good = true;
-    println!("=== beonux-upgrade Native Rust Benchmarks (100% Feature Coverage) ===");
+    println!("=== beonux-upgrade Native Rust Benchmarks ===");
     let payload_4k = vec![0xA5u8; 4096];
     let digest = "a".repeat(64);
     let manifest = format!(
@@ -98,20 +97,6 @@ fn main() -> ExitCode {
     });
     good &= bench("json_escape", 800.0, 100_000, || {
         black_box(json_escape(black_box("beonux \"A/B\"\nverity")));
-    });
-    good &= bench("i18n all 6 locales x 10 keys", 500.0, 20_000, || {
-        for loc in Locale::ALL {
-            for key in MessageKey::ALL {
-                black_box(translate(loc, key));
-            }
-        }
-    });
-    good &= bench("i18n format_message", 2600.0, 50_000, || {
-        black_box(format_message(
-            Locale::JaJp,
-            MessageKey::UpdateAvailable,
-            &["0.0.1", "0.0.2"],
-        ));
     });
     if good {
         ExitCode::SUCCESS

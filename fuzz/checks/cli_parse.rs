@@ -1,4 +1,4 @@
-//! The words on the command line, and the name of a language.
+//! The words on the command line.
 
 /// Whatever the bytes are, there is an answer or a refusal.
 pub fn check(data: &[u8]) {
@@ -6,6 +6,5 @@ pub fn check(data: &[u8]) {
         let mut args = vec!["beonux-upgrade"];
         args.extend(s.split_whitespace().take(12));
         let _ = beonux_upgrade::cli::Command::parse(args);
-        let _ = beonux_upgrade::i18n::Locale::parse(s);
     }
 }
