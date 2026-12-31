@@ -7,6 +7,10 @@
 | `make coverage` | Fails when a line of Rust, Python or Bash never runs in a test | the Rust component `llvm-tools` |
 | `make bench` | Fails when reading a name, a list or a version is far slower than it was | |
 | `make complexity` | Fails when a function gets harder to read | rust-code-analysis-cli 0.0.25 |
+| `shellcheck bin/beonux-update scripts/*.sh` | Mistakes in our shell programs | shellcheck |
+| `cargo +1.85.1 test --locked` | The tests with the oldest Rust that we promise | Rust 1.85.1 |
+| `ruff check .` | The lint of our Python programs | ruff 0.17.8 |
+| `make licences` | Fails when a file does not name its licence | reuse 6.3.0 with chardet |
 | `cargo deny --all-features check` | Known faults, licences and sources of what we use | cargo-deny 0.20.2 |
 | `make install DESTDIR=…`, `make uninstall DESTDIR=…` | Puts the files where a package has them, and takes them away. `PREFIX` is `/usr/local` unless you name another | |
 
