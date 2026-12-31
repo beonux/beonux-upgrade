@@ -4,5 +4,3 @@
 # Functions over the limits of scripts/complexity_check.py when the gate was
 # added. None may get worse, and the list only gets shorter:
 # python3 -I scripts/complexity_check.py --update
-scripts/coverage.py::bare cyclomatic=16
-scripts/coverage.py::commands_of cognitive=16 cyclomatic=11

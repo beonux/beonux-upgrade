@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import types
+from collections.abc import Iterator
 from pathlib import Path
 
 ARGS = [*sys.argv[1:], *["100", str(Path(__file__).parents[1])][len(sys.argv) - 1 :]]
@@ -66,39 +67,51 @@ def lines_of(code: types.CodeType) -> set[int]:
     return found
 
 
+def opened(sign: str, before: str, still_open: str) -> str:
+    """What is open after a sign. It ends the quotation mark or bracket inside of all, or begins one, or does nothing."""
+    inner = still_open[-1:]
+    if (sign == inner and sign in "'\"") or (sign == ")" and inner == "("):
+        return still_open[:-1]
+    begins = inner != "'" and OPENS.fullmatch(before + sign) and (inner != '"' or sign == "(")
+    return still_open + sign if begins else still_open
+
+
 def bare(line: str, still_open: str) -> tuple[str, str]:
     """A line of shell without its comment, and what is open after it: quotation marks and `$(`, the last one inside."""
     skip = False
     for at, sign in enumerate(line):
-        inner, before = still_open[-1:], line[at - 1 : at]
         if skip:
             skip = False
-        elif sign == "\\" and inner != "'":
-            skip = True
-        elif (sign == inner and sign in "'\"") or (sign == ")" and inner == "("):
-            still_open = still_open[:-1]
-        elif inner != "'" and OPENS.fullmatch(before + sign) and (inner != '"' or sign == "("):
-            still_open += sign
-        elif sign == "#" and inner in ("", "(") and not before.strip():
+            continue
+        before = line[at - 1 : at]
+        if sign == "#" and still_open[-1:] in ("", "(") and not before.strip():
             return line[:at].strip(), still_open
+        skip = sign == "\\" and still_open[-1:] != "'"
+        still_open = opened(sign, before, still_open)
     return line.strip(), still_open
 
 
-def commands_of(text: str) -> dict[int, int]:
-    """Each line of a shell program that belongs to a command, with the line on which that command begins."""
-    found: dict[int, int] = {}
+def code_of(text: str) -> Iterator[tuple[int, str, str]]:
+    """Each line of a shell program with its number and what is open after it. Texts for a command are left out."""
     still_open = end = ""
-    start = 0
     for number, line in enumerate(text.splitlines(), 1):
         if end:
             end = "" if line.strip() == end else end
             continue
         code, still_open = bare(line, still_open)
+        here = HERE.search(code)
+        end = here[2] if here else ""
+        yield number, code, still_open
+
+
+def commands_of(text: str) -> dict[int, int]:
+    """Each line of a shell program that belongs to a command, with the line on which that command begins."""
+    found: dict[int, int] = {}
+    start = 0
+    for number, code, still_open in code_of(text):
         if start or (code and not FRAME.fullmatch(code)):
             start = start or number
             found[number] = start
-        here = HERE.search(code)
-        end = here[2] if here else ""
         if not still_open and not code.endswith(("\\", "|", "&&")):
             start = 0
     return found
