@@ -317,7 +317,7 @@ mod tests {
         let said = "Version 0.0.2 did not pass its trial on this computer (started 3 time(s) and never approved). \
                     It is not offered again.\n";
         assert_eq!(
-            computer.run(&["check"], |_| Some("0.0.2")),
+            computer.run(&["check"], |_| Some("{\"available\":\"0.0.2\"}")),
             (0, "0.0.2\n".to_string())
         );
         let steady = |args: &[&str]| {
@@ -329,11 +329,11 @@ mod tests {
         };
         assert_eq!(computer.run(&["health"], steady).0, 0);
         assert_eq!(
-            computer.run(&["check"], |_| Some("0.0.2")),
+            computer.run(&["check"], |_| Some("{\"available\":\"0.0.2\"}")),
             (0, said.to_string())
         );
         assert_eq!(
-            computer.run(&["check"], |_| Some("0.0.3")),
+            computer.run(&["check"], |_| Some("{\"available\":\"0.0.3\"}")),
             (0, "0.0.3\n".to_string())
         );
         for (answer, printed) in [

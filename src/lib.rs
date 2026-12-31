@@ -123,7 +123,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
-    fn temp_dir(tag: &str) -> PathBuf {
+    pub(crate) fn temp_dir(tag: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
@@ -164,7 +164,7 @@ mod tests {
             }
         }
 
-        fn set_cmd(&mut self, bin: &str, args: &[&str], res: Result<CmdResult, String>) {
+        pub(crate) fn set_cmd(&mut self, bin: &str, args: &[&str], res: Result<CmdResult, String>) {
             self.cmds.insert(
                 (
                     bin.to_string(),
@@ -220,7 +220,7 @@ mod tests {
         }
     }
 
-    fn run_mock(ops: &MockOps, args: &[&str]) -> (u8, String, String) {
+    pub(crate) fn run_mock(ops: &MockOps, args: &[&str]) -> (u8, String, String) {
         let mut out = Vec::new();
         let mut err = Vec::new();
         let code = execute_cli_with(args, ops, &mut out, &mut err);
@@ -672,8 +672,8 @@ mod tests {
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check", "--json"]).0, 0);
         ops.set_cmd(
             "/usr/lib/systemd/systemd-sysupdate",
-            &["check-new"],
-            ok("0.0.3"),
+            &["check-new", "--json=short"],
+            ok("{\"available\":\"0.0.3\"}"),
         );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 0);
         assert_eq!(
@@ -682,13 +682,13 @@ mod tests {
         );
         ops.set_cmd(
             "/usr/lib/systemd/systemd-sysupdate",
-            &["check-new"],
+            &["check-new", "--json=short"],
             fail("out-err", ""),
         );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 1);
         ops.set_cmd(
             "/usr/lib/systemd/systemd-sysupdate",
-            &["check-new"],
+            &["check-new", "--json=short"],
             fail("", "stderr-err"),
         );
         assert_eq!(run_mock(&ops, &["beonux-upgrade", "check"]).0, 1);
