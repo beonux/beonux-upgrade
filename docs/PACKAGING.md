@@ -10,6 +10,8 @@ There is no recipe for Debian, Fedora, Homebrew or Nix, and no container image, 
 - `/usr/lib/sysupdate.d` tells `systemd-sysupdate` where a new system comes from. Elsewhere it would offer the images of Beonux as updates of that system.
 - Without these two folders nothing is left: every command reads or changes the two copies of Beonux on the disk.
 
+A release has no finished program to download, for that reason too. On Beonux it comes with the image, which builds it from this source for its own processors; anywhere else it has nothing to work on.
+
 It is not on crates.io for the same reason: `cargo install` would bring a program without the files that it needs. Whoever ports Beonux itself to another base finds what has to change in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## What you take
