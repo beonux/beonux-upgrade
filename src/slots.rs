@@ -47,36 +47,29 @@ pub struct BootSlot {
 pub fn parse_uki_slot(filename: &str) -> Option<BootSlot> {
     let stem = filename.strip_suffix(".efi")?;
     let (base, assessment) = match stem.rsplit_once('+') {
-        Some((b, counts)) => {
-            let (left_s, done_s) = match counts.split_once('-') {
-                Some((l, d)) => (l, d),
-                None => (counts, "0"),
-            };
-            let left = left_s.parse::<u32>().ok()?;
-            let done = done_s.parse::<u32>().ok()?;
-            let state = if left == 0 {
-                BootAssessment::Failed { tries_done: done }
-            } else {
-                BootAssessment::Pending {
-                    tries_left: left,
-                    tries_done: done,
-                }
-            };
-            (b, state)
-        },
+        Some((base, counts)) => (base, tries(counts)?),
         None => (stem, BootAssessment::Good),
     };
-
     let (image_id, version) = base.rsplit_once('_')?;
-    if image_id.is_empty() || version.is_empty() {
-        return None;
-    }
     compare_versions(version, "0").ok()?;
-    Some(BootSlot {
+    (!image_id.is_empty()).then(|| BootSlot {
         filename: filename.to_string(),
         image_id: image_id.to_string(),
         version: version.to_string(),
         assessment,
+    })
+}
+
+/// What the counts in a name say: `LEFT-DONE`, or only `LEFT` before the first try.
+fn tries(counts: &str) -> Option<BootAssessment> {
+    let (left, done) = counts.split_once('-').unwrap_or((counts, "0"));
+    let (tries_left, tries_done) = (left.parse().ok()?, done.parse().ok()?);
+    Some(match tries_left {
+        0 => BootAssessment::Failed { tries_done },
+        _ => BootAssessment::Pending {
+            tries_left,
+            tries_done,
+        },
     })
 }
 

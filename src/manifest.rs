@@ -181,38 +181,38 @@ pub struct ChecksumEntry {
 /// Parse and strictly validate a `SHA256SUMS` OTA manifest.
 /// Rejects invalid hex digests, path traversal (`..`), slashes, or control characters.
 pub fn parse_sha256sums(input: &str) -> Result<Vec<ChecksumEntry>, String> {
-    let mut entries = Vec::new();
-    for (idx, raw_line) in input.lines().enumerate() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let mut parts = line.split_whitespace();
-        let digest = parts.next().expect("non-empty trimmed line yields a token");
-        let Some(raw_name) = parts.next() else {
-            return Err(format!("line {}: missing filename", idx + 1));
-        };
-        if parts.next().is_some() {
-            return Err(format!("line {}: unexpected extra tokens", idx + 1));
-        }
-        if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(format!("line {}: invalid sha256 digest", idx + 1));
-        }
-        let filename = raw_name.strip_prefix('*').unwrap_or(raw_name);
-        if filename.is_empty()
-            || filename.contains('/')
-            || filename.contains('\\')
-            || filename.contains("..")
-            || filename.bytes().any(|b| b.is_ascii_control())
-        {
-            return Err(format!("line {}: unsafe filename", idx + 1));
-        }
-        entries.push(ChecksumEntry {
-            sha256: digest.to_ascii_lowercase(),
-            filename: filename.to_string(),
-        });
+    let lines = input.lines().map(str::trim).zip(1..);
+    lines
+        .filter(|(line, _)| !line.is_empty() && !line.starts_with('#'))
+        .map(|(line, number)| checksum_line(line).map_err(|why| format!("line {number}: {why}")))
+        .collect()
+}
+
+/// One line: a checksum and a name.
+fn checksum_line(line: &str) -> Result<ChecksumEntry, &'static str> {
+    let mut parts = line.split_whitespace();
+    let digest = parts.next().unwrap_or_default();
+    let name = parts.next().ok_or("missing filename")?;
+    if parts.next().is_some() {
+        return Err("unexpected extra tokens");
     }
-    Ok(entries)
+    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("invalid sha256 digest");
+    }
+    let filename = name.strip_prefix('*').unwrap_or(name);
+    if !is_safe(filename) {
+        return Err("unsafe filename");
+    }
+    Ok(ChecksumEntry {
+        sha256: digest.to_ascii_lowercase(),
+        filename: filename.to_string(),
+    })
+}
+
+/// Whether a name stays in its folder and in its line.
+fn is_safe(name: &str) -> bool {
+    let leaves = name.contains(['/', '\\']) || name.contains("..");
+    !name.is_empty() && !leaves && !name.bytes().any(|b| b.is_ascii_control())
 }
 
 /// Complete set of verified artefacts required for an atomic Beonux A/B upgrade.
@@ -241,56 +241,36 @@ pub fn resolve_latest_bundle(
     use std::cmp::Ordering;
 
     let prefix = format!("{image_id}_");
-    let mut candidates: Vec<String> = Vec::new();
-    for e in entries {
-        if let Some(rest) = e.filename.strip_prefix(&prefix) {
-            if let Some(ver) = rest.strip_suffix(".efi") {
-                if !candidates.contains(&ver.to_string()) {
-                    candidates.push(ver.to_string());
-                }
-            }
-        }
-    }
-    candidates.sort_by(|a, b| compare_versions(a, b).unwrap_or(Ordering::Equal));
+    let version = |entry: &ChecksumEntry| {
+        let version = entry.filename.strip_prefix(&prefix)?.strip_suffix(".efi")?;
+        Some(version.to_string())
+    };
+    let mut versions: Vec<String> = entries.iter().filter_map(version).collect();
+    versions.sort_by(|a, b| compare_versions(a, b).unwrap_or(Ordering::Equal));
+    let mut newest_first = versions.iter().rev();
+    newest_first
+        .find_map(|version| whole_bundle(entries, image_id, version))
+        .ok_or_else(|| format!("no complete A/B release bundle found for image_id '{image_id}'"))
+}
 
-    for ver in candidates.into_iter().rev() {
-        let uki_name = format!("{image_id}_{ver}.efi");
-        let root_name_a = format!("{image_id}_{ver}.usr.raw.zst");
-        let root_name_b = format!("{image_id}_{ver}.root.raw.zst");
-        let verity_name_a = format!("{image_id}_{ver}.usr-verity.raw.zst");
-        let verity_name_b = format!("{image_id}_{ver}.root-verity.raw.zst");
-        let sig_name_a = format!("{image_id}_{ver}.usr-verity-sig.raw.zst");
-        let sig_name_b = format!("{image_id}_{ver}.root-verity-sig.raw.zst");
-
-        let uki = entries.iter().find(|e| e.filename == uki_name).cloned();
-        let root = entries
-            .iter()
-            .find(|e| e.filename == root_name_a || e.filename == root_name_b)
-            .cloned();
-        let verity = entries
-            .iter()
-            .find(|e| e.filename == verity_name_a || e.filename == verity_name_b)
-            .cloned();
-        let verity_sig = entries
-            .iter()
-            .find(|e| e.filename == sig_name_a || e.filename == sig_name_b)
-            .cloned();
-
-        if let (Some(uki), Some(root), Some(verity)) = (uki, root, verity) {
-            return Ok(ReleaseBundle {
-                image_id: image_id.to_string(),
-                version: ver,
-                uki,
-                root,
-                verity,
-                verity_sig,
-            });
-        }
-    }
-
-    Err(format!(
-        "no complete A/B release bundle found for image_id '{image_id}'"
-    ))
+/// The files of one version, if none is missing. The system is called `usr`, or `root` in old lists.
+fn whole_bundle(entries: &[ChecksumEntry], image_id: &str, version: &str) -> Option<ReleaseBundle> {
+    let file = |ends: [&str; 2]| {
+        let names = ends.map(|end| format!("{image_id}_{version}.{end}"));
+        let found = entries.iter().find(|entry| names.contains(&entry.filename));
+        found.cloned()
+    };
+    let needed = file(["efi", "efi"])
+        .zip(file(["usr.raw.zst", "root.raw.zst"]))
+        .zip(file(["usr-verity.raw.zst", "root-verity.raw.zst"]));
+    needed.map(|((uki, root), verity)| ReleaseBundle {
+        image_id: image_id.to_string(),
+        version: version.to_string(),
+        uki,
+        root,
+        verity,
+        verity_sig: file(["usr-verity-sig.raw.zst", "root-verity-sig.raw.zst"]),
+    })
 }
 
 /// Verify a local file matches the expected SHA-256 checksum entry.

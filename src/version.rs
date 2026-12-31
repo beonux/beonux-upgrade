@@ -9,53 +9,33 @@ use std::collections::BTreeMap;
 /// Compare two dotted numeric version strings (e.g. `0.0.999` vs `0.1.0`)
 /// using numeric segment ordering matching `systemd-sysupdate` / `strverscmp`.
 pub fn compare_versions(a: &str, b: &str) -> Result<Ordering, String> {
-    let parse = |s: &str| -> Result<Vec<u64>, String> {
-        let trimmed = s.trim().strip_prefix('v').unwrap_or(s.trim());
-        if trimmed.is_empty() {
-            return Err("empty version string".to_string());
-        }
-        trimmed
-            .split('.')
-            .map(|part| {
-                part.parse::<u64>()
-                    .map_err(|_| format!("invalid numeric version segment: {part}"))
-            })
-            .collect()
-    };
+    Ok(ranks(a)?.cmp(&ranks(b)?))
+}
 
-    // Core CI qualifies successive 0.0.1-dev.N builds before promoting 0.0.1.
-    fn build_version(s: &str) -> Result<(&str, Option<u64>), String> {
-        match s.split_once("-dev.") {
-            Some((base, build)) => Ok((
-                base,
-                Some(
-                    build
-                        .parse::<u64>()
-                        .map_err(|_| format!("invalid development build: {build}"))?,
-                ),
-            )),
-            None => Ok((s, None)),
-        }
+/// The numbers of a version, and its place among the builds of it. Core qualifies one
+/// 0.0.1-dev.N after the other before 0.0.1 itself, so every such build comes before it.
+fn ranks(version: &str) -> Result<(Vec<u64>, bool, u64), String> {
+    let (numbers, build) = match version.split_once("-dev.") {
+        Some((numbers, build)) => (numbers, Some(build)),
+        None => (version, None),
+    };
+    let wrong = |_| format!("invalid development build: {}", build.unwrap_or_default());
+    let place = build.map_or(Ok(0), str::parse::<u64>).map_err(wrong)?;
+    let numbers = numbers.trim();
+    let numbers = numbers.strip_prefix('v').unwrap_or(numbers);
+    if numbers.is_empty() {
+        return Err("empty version string".to_string());
     }
-    let (a, a_build) = build_version(a)?;
-    let (b, b_build) = build_version(b)?;
-    let va = parse(a)?;
-    let vb = parse(b)?;
-    let max_len = va.len().max(vb.len());
-    for i in 0..max_len {
-        let pa = va.get(i).copied().unwrap_or(0);
-        let pb = vb.get(i).copied().unwrap_or(0);
-        match pa.cmp(&pb) {
-            Ordering::Equal => continue,
-            non_eq => return Ok(non_eq),
-        }
+    let number = |part: &str| {
+        part.parse::<u64>()
+            .map_err(|_| format!("invalid numeric version segment: {part}"))
+    };
+    let mut numbers: Vec<u64> = numbers.split('.').map(number).collect::<Result<_, _>>()?;
+    // 1.2 and 1.2.0 are the same version.
+    while numbers.last() == Some(&0) {
+        numbers.pop();
     }
-    Ok(match (a_build, b_build) {
-        (Some(lhs), Some(rhs)) => lhs.cmp(&rhs),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => Ordering::Equal,
-    })
+    Ok((numbers, build.is_none(), place))
 }
 
 /// The rank `beonux-decisions` gives a version such as `0.0.2` or `0.0.2-dev.7`.

@@ -108,41 +108,22 @@ pub fn run_health_checks_with(ops: &dyn SystemOps) -> HealthReport {
         required: true,
     });
 
-    let greetd_active = cmd_ok(
-        ops,
-        "systemctl",
-        &["is-active", "--quiet", "greetd.service"],
-    );
-    checks.push(HealthCheck {
-        name: "greetd",
-        passed: greetd_active,
-        detail: if greetd_active {
-            "active".to_string()
-        } else {
-            "inactive".to_string()
-        },
-        required: false,
-    });
-
-    let nft_active = cmd_ok(
-        ops,
-        "systemctl",
-        &["is-active", "--quiet", "nftables.service"],
-    );
-    checks.push(HealthCheck {
-        name: "nftables",
-        passed: nft_active,
-        detail: if nft_active {
-            "active".to_string()
-        } else {
-            "inactive".to_string()
-        },
-        required: false,
-    });
-
+    checks.push(service_check(ops, "greetd", "greetd.service"));
+    checks.push(service_check(ops, "nftables", "nftables.service"));
     checks.push(socket_check(cmd_stdout(ops, "ss", &["-tulnH"]).as_deref()));
 
     HealthReport { checks }
+}
+
+/// Whether a service runs.
+fn service_check(ops: &dyn SystemOps, name: &'static str, unit: &str) -> HealthCheck {
+    let passed = cmd_ok(ops, "systemctl", &["is-active", "--quiet", unit]);
+    HealthCheck {
+        name,
+        passed,
+        detail: if passed { "active" } else { "inactive" }.to_string(),
+        required: false,
+    }
 }
 
 /// Evaluate live host health checks for `beonux-health.service` and pre-upgrade verification.
