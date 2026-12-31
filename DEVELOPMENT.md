@@ -12,9 +12,10 @@
 | `ruff check .` | The lint of our Python programs | ruff 0.17.8 |
 | `make licences` | Fails when a file does not name its licence | reuse 6.3.0 with chardet |
 | `cargo deny --all-features check` | Known faults, licences and sources of what we use | cargo-deny 0.20.2 |
+| `make fuzz` | Sends random bytes to what reads names, lists and words | cargo-fuzz, nightly Rust |
 | `make install DESTDIR=…`, `make uninstall DESTDIR=…` | Puts the files where a package has them, and takes them away. `PREFIX` is `/usr/local` unless you name another | |
 
-`.devcontainer/` has all of this. A job on GitHub builds it from nothing and runs `make test` in it. No test touches the disk, the firmware or the start menu of your computer: the programs of the system are stand-ins. Whether an update works on a whole computer is tested in beonux-core, with a virtual one.
+`.devcontainer/` has what `make test` needs. A job on GitHub builds it from nothing and runs `make test` in it. No test touches the disk, the firmware or the start menu of your computer: the programs of the system are stand-ins. Whether an update works on a whole computer is tested in beonux-core, with a virtual one.
 
 `bin/beonux-update` is also in beonux-core, and both copies have to be the same.
 
@@ -24,6 +25,14 @@
 
 ```sh
 for part in source sums; do scripts/release.sh beonux-upgrade "$part"; done
+scripts/release.sh beonux-upgrade notes
+```
+
+The package of these files is tried in a new container, here Arch Linux. CI uses the same one:
+
+```sh
+docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/scripts:/scripts:ro" archlinux:base-devel \
+  /scripts/try_package.sh /dist beonux-upgrade "$(python3 -I scripts/check_versions.py --print)" beonux-upgrade
 ```
 
 See `AGENTS.md` for repository rules and versioning (`0.0.1` increments).

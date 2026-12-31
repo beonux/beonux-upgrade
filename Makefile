@@ -99,6 +99,13 @@ verify-prefix:
 clean:
 	@cargo clean
 
+# Whatever comes, given to what reads names, lists and words. Needs cargo-fuzz and nightly Rust.
+.PHONY: fuzz
+fuzz:
+	@for target in $(patsubst fuzz/fuzz_targets/%.rs,%,$(wildcard fuzz/fuzz_targets/*.rs)); do \
+		cargo +nightly fuzz run $$target -- -max_total_time=20 -max_len=4000 || exit 1; \
+	done
+
 .PHONY: sbom
 sbom:
 	@python3 -I scripts/sbom.py
