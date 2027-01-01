@@ -71,6 +71,11 @@ class TestBeonuxUpgradeQuality(unittest.TestCase):
             for needle in needles:
                 self.assertIn(needle, body, f"{fname} missing {needle}")
 
+    def test_a_computer_without_a_network_has_no_failed_service(self):
+        """The daily look fails then. The health check counts failed services, and a wrong signature stays one."""
+        unit = Path(ROOT, "systemd/system/beonux-upgrade-check.service").read_text(encoding="utf-8")
+        self.assertIn("\nSuccessExitStatus=1 5\n", unit)
+
     def test_the_update_command_can_try_once_and_go_back(self):
         """Verify beonux-update supports --about, --try-once, strict --keep, and --return-previous."""
         upd = Path(ROOT, "bin/beonux-update")

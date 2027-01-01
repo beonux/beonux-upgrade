@@ -5,4 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# 1: no network, or a server that does not answer. 5: nothing is released yet. Neither is a fault of this
+# computer, so neither counts as a failed service. 3, a wrong signature, does. The reason is in the journal.
+SuccessExitStatus=1 5
 ExecStart=/usr/bin/beonux-upgrade check

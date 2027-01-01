@@ -48,6 +48,7 @@ All notable changes to this project will be documented in this file.
 - Add `beonux-upgrade health`: a new system is kept only after its login screen has run for ten seconds without a restart and no service has failed. `beonux-health.service` runs it.
 - Remember the version that did not pass its trial, and why, in `/var/lib/beonux/failed-version`. `check` does not offer it again, `status` and the update window name it, and the version after it is offered. `beonux-decisions` decides, with a proof that Anneal checks. A version that stopped before it could write anything is found by the next start.
 - `status` says that only an administrator can see the boot slots and the recovery image, where it said that there were none.
+- A daily look for updates without a network is no failed service any more. One with a wrong signature is.
 - `status` finds the recovery system. It looked in a folder that no Beonux has, and `recovery upgrade` put the new one there.
 - Follow standards v0.0.27. Diagrams say what they show, in light and dark, and a check keeps them so.
 - Measure every Python script, also the ones that a test starts, and cover each of their lines with a test. The old check counted three scripts.
