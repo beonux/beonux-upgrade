@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -185,15 +186,42 @@ class TestUpdateRefusals(unittest.TestCase):
                 self.addCleanup(os.close, ours)
                 with subprocess.Popen(["bash", WRAPPER], env=self.surroundings(language), stdin=theirs, stdout=theirs, stderr=theirs) as window:
                     os.close(theirs)
+                    shown = self.shown(ours, "close: " if code == 0 else "fermer : ")
                     os.write(ours, f"{typed}\n".encode())
-                    shown = b""
-                    while words[-1].encode() not in shown:
-                        shown += os.read(ours, 4096)
+                    shown += self.shown(ours, words[-1])
                     self.assertIsNone(window.poll())
                     os.write(ours, b"\n")
                     self.assertEqual(window.wait(10), code)
                 for text in words:
-                    self.assertIn(text, shown.decode())
+                    self.assertIn(text, shown)
+
+    def shown(self, screen, text):
+        """What comes on the screen until this text is there."""
+        shown = b""
+        while text.encode() not in shown:
+            shown += os.read(screen, 4096)
+        return shown.decode()
+
+    def test_a_key_from_before_the_question_is_no_answer(self):
+        """A 3 before the menu is there goes nowhere, and Return during an update does not close the window."""
+        slow = self.root / "upgrade"
+        slow.write_text(slow.read_text(encoding="utf-8").replace('*) echo', '*) touch "$ROOT/works"; sleep 1; echo'), encoding="utf-8")
+        ours, theirs = os.openpty()
+        self.addCleanup(os.close, ours)
+        os.write(ours, b"3\n")
+        with subprocess.Popen(["bash", WRAPPER], env=self.surroundings(), stdin=theirs, stdout=theirs, stderr=theirs) as window:
+            os.close(theirs)
+            self.shown(ours, "close: ")
+            os.write(ours, b"1\n")
+            while not (self.root / "works").exists():
+                time.sleep(0.01)
+            os.write(ours, b"\n\nno")
+            self.shown(ours, "Press Return to close this window.")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                window.wait(0.5)
+            os.write(ours, b"\n")
+            self.assertEqual(window.wait(10), 0)
+        self.assertNotIn("upgrade rollback", self.log())
 
     def test_an_unknown_word_shows_the_help(self):
         """And the help alone is no error."""

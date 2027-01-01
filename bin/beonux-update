@@ -91,6 +91,13 @@ while [ $# -gt 0 ]; do
     esac
 done
 
+# A key from before a question is no answer to it: a person may have typed it while something else
+# was at work.
+forget_early_keys() {
+    [ -t 0 ] || return 0
+    while read -r -s -t 0.05 -n 4096 _; do :; done
+}
+
 run_priv() {
     if [ "$(id -u)" -eq 0 ] || [ -n "${BEONUX_NO_SUDO:-}" ]; then
         "$@"
@@ -317,6 +324,7 @@ say '2. Keep the version I am trying'
 say '3. Go back to the version before'
 say '4. Close'
 say '5. Update developer tools and the search index'
+forget_early_keys
 read -r -p "$(say 'Type a number, or press Return to close: ')" action || exit 0
 options=(--efi "$EFI_DIR")
 if (( DRY_RUN )); then options+=(--dry-run); fi
@@ -334,5 +342,6 @@ case "$action" in
     *) say 'Type a number from 1 to 5.' >&2; status=1 ;;
 esac
 # The window closes with this program, and then nobody can read the answer.
+forget_early_keys
 read -r -p "$(say 'Press Return to close this window.') " _ || true
 exit "$status"
