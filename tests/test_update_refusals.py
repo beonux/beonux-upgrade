@@ -143,7 +143,7 @@ class TestUpdateRefusals(unittest.TestCase):
         busy = "[ERROR] Another update is at work. Nothing was changed here. Wait until it has ended."
         for words, broken, status, text in (
             ("--try-once", "apply", 1, arrived),
-            ("--try-once", "apply", 3, "[ERROR] The second signature of this update is not right. The update was not installed."),
+            ("--try-once", "apply", 3, "[ERROR] The signature of this update is not right. The update was not installed."),
             ("--try-once", "apply", 4, "[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later."),
             ("--try-once", "apply", 6, "[ERROR] There is no room for the update. This version stays. Type sudo beonux-upgrade clean in a terminal, and try again."),
             ("--try-once", "apply", 7, busy),

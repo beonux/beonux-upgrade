@@ -61,7 +61,6 @@ french() {
         '[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.') printf '%s' "[ERREUR] La version actuelle n’est pas encore gardée : aucun retour ne serait possible. Gardez-la d’abord. Rien n’a été modifié." ;;
         '[ERROR] The way back to this version could not be made sure. The update was not installed.') printf '%s' "[ERREUR] Le retour à cette version n’a pas pu être assuré. La mise à jour n’a pas été installée." ;;
         '[ERROR] The signature of this update is not right. The update was not installed.') printf '%s' "[ERREUR] La signature de cette mise à jour n’est pas valable. La mise à jour n’a pas été installée." ;;
-        '[ERROR] The second signature of this update is not right. The update was not installed.') printf '%s' "[ERREUR] La seconde signature de cette mise à jour n’est pas valable. La mise à jour n’a pas été installée." ;;
         '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.') printf '%s' "[ERREUR] Les signatures de cette mise à jour n’ont pas pu être téléchargées. La mise à jour n’a pas été installée. Réessayez plus tard." ;;
         'Getting the update. This can take some minutes. Keep this window open.') printf '%s' "Téléchargement de la mise à jour. Cela peut prendre quelques minutes. Laissez cette fenêtre ouverte." ;;
         'The version before starts from now on. Restart to use it.') printf '%s' "La version précédente démarre désormais. Redémarrez pour l’utiliser." ;;
@@ -270,7 +269,7 @@ case "$MODE" in
             status=$?
             # The manual page of beonux-upgrade has these statuses.
             case "$status" in
-                3) say '[ERROR] The second signature of this update is not right. The update was not installed.' >&2 ;;
+                3) say '[ERROR] The signature of this update is not right. The update was not installed.' >&2 ;;
                 4) say '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.' >&2 ;;
                 6) say '[ERROR] There is no room for the update. This version stays. Type sudo beonux-upgrade clean in a terminal, and try again.' >&2 ;;
                 7) say '[ERROR] Another update is at work. Nothing was changed here. Wait until it has ended.' >&2 ;;

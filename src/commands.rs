@@ -270,6 +270,8 @@ pub(crate) fn refuse<E: Write>(stderr: &mut E, refusal: &Refusal) -> u8 {
     let (status, why) = match refusal {
         Refusal::NotSigned(why) => (3, why),
         Refusal::NotFetched(why) => (4, why),
+        // The list can be exchanged between the search and the installation.
+        Refusal::Failed(why) if why.contains(NOT_SIGNED) => (3, why),
         Refusal::Failed(why) if why.contains(FULL) => (6, why),
         Refusal::Failed(why) => (1, why),
     };

@@ -284,11 +284,14 @@ fn an_update_restarts_only_when_it_is_installed() {
 #[test]
 fn each_kind_of_refusal_has_a_status_of_its_own() {
     let full = "systemd-sysupdate failed: Failed to write: No space left on device";
+    let forged = "gpg: no\nDOWNLOAD INVALID: Signature verification failed.\nExiting.";
     for (refusal, status) in [
         (Refusal::Failed("broke off".into()), 1),
         (Refusal::NotSigned("wrong".into()), 3),
         (Refusal::NotFetched("offline".into()), 4),
         (Refusal::Failed(full.into()), 6),
+        // The list was exchanged between the search and the installation.
+        (Refusal::Failed(forged.into()), 3),
     ] {
         let mut said = Vec::new();
         assert_eq!(crate::commands::refuse(&mut said, &refusal), status);
