@@ -274,8 +274,10 @@ case "$MODE" in
             esac
             exit "$status"
         }
-        CANDIDATE="$(trial_entry "${IMAGE_ID}_${VERSION}" 2> >(to_journal))" && run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE" 2> >(to_journal) ||
+        if ! { CANDIDATE="$(trial_entry "${IMAGE_ID}_${VERSION}" 2> >(to_journal))" &&
+            run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE" 2> >(to_journal); }; then
             refuse '[ERROR] The update is installed, but it cannot be tried at the next start. This version stays. Try again.'
+        fi
         say 'Version %s is ready. Restart to try it.' "${VERSION}"
         say 'If you do not keep it there, the computer returns to this version at the restart after it.'
         exit 0
