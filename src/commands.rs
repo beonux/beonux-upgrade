@@ -20,24 +20,15 @@ use crate::version::{is_plain_version, json_escape, parse_os_release};
 use std::io::Write;
 use std::path::Path;
 
+/// The name, the image and the version of this system. What it does not say is unknown: a made-up
+/// version would mislead whoever helps, and nothing is newer or older than an unknown one.
 pub(crate) fn read_os_meta(ops: &dyn SystemOps) -> (String, String, String) {
     let raw = ops
         .read_file(Path::new("/usr/lib/os-release"))
         .unwrap_or_default();
     let meta = parse_os_release(&raw);
-    let pretty = meta
-        .get("PRETTY_NAME")
-        .cloned()
-        .unwrap_or_else(|| "beonux".to_string());
-    let image_id = meta
-        .get("IMAGE_ID")
-        .cloned()
-        .unwrap_or_else(|| "beonux-znver4".to_string());
-    let version = meta
-        .get("IMAGE_VERSION")
-        .cloned()
-        .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
-    (pretty, image_id, version)
+    let told = |name| meta.get(name).map_or("unknown", String::as_str).to_string();
+    (told("PRETTY_NAME"), told("IMAGE_ID"), told("IMAGE_VERSION"))
 }
 
 pub(crate) fn run_verify<W: Write>(ops: &dyn SystemOps, json: bool, stdout: &mut W) -> u8 {

@@ -6,11 +6,11 @@ An update puts a new version of Beonux beside the one you use. You try it, and t
 
 ## Update
 
-Open **System Settings**, then **Software Update**, or type `beonux-update`.
+Open **System Settings**, then **General**, and there **Software update**. Or type `beonux-update` in Terminal.
 
 1. Choose **Look for an update and try it once**. Getting it can take some minutes.
 2. Restart when you like. The new version starts.
-3. Open Software Update again and choose **Keep the version I am trying**.
+3. Go to the same place again and choose **Keep the version I am trying**.
 
 If you do not keep it, the version from before starts again at the next restart. If the new one does not start well, that happens by itself.
 

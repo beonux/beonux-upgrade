@@ -179,9 +179,14 @@ fn a_rollback_chooses_an_older_system_that_started_well() {
 
 #[test]
 fn recovery_is_replaced_whole_or_not_at_all() {
-    let _def = RecoveryPaths::default();
+    let image = inspect_recovery(&RecoveryPaths::default()).image_path;
+    let named = image.strip_prefix("/efi").unwrap().to_str().unwrap();
+    assert_eq!(named, "EFI/Linux/beonux-recovery.efi");
     let entry = render_recovery_loader_entry("0.0.1");
-    assert!(entry.contains("0.0.1"));
+    assert!(
+        entry.contains(&format!("efi     /{named}\n")),
+        "the start menu names the file that is there: {entry}"
+    );
 
     let dir = temp_dir("recovery");
     let paths = RecoveryPaths {

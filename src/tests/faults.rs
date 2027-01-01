@@ -44,10 +44,9 @@ fn recovery_that_cannot_be_written_is_an_error() {
     let source = dir.join("src.efi");
     fs::write(&source, b"recovery-uki-bytes").unwrap();
     for (at, blocked) in [
-        "recovery/.staging/beonux-recovery.efi.part",
+        "recovery/.beonux-recovery.efi.part",
         "recovery/beonux-recovery.efi/keep",
-        "recovery/version",
-        "recovery/SHA256SUM",
+        "recovery/beonux-recovery.sha256",
         "entries/beonux-recovery.conf",
     ]
     .into_iter()

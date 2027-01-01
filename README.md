@@ -175,7 +175,7 @@ The trial cannot tell whether the picture is right or whether you can sign in. `
 
 ### A version that failed is not offered again
 
-When a new version does not pass its trial, the computer returns to the one before it. `health` writes which version it was and what kept it from passing to `/var/lib/beonux/failed-version`, or `note` does at the next start, if the new version stopped too early. `check` then leaves that version out, `status` and `beonux-update` name it, and the version after it is offered as usual. To try the same version once more, name it: `beonux-upgrade apply --version 0.0.2`. The note goes away when that version passes.
+When a new version does not pass its trial, the computer returns to the one before it. `health` writes which version it was and what kept it from passing to `/var/lib/beonux/failed-version`, or `note` does at the next start, if the new version stopped too early. `check` then leaves that version out, `status` and `beonux-update` name it, and the version after it is offered as usual. To try the same version once more, name it: `sudo beonux-upgrade apply --version 0.0.2`. The note goes away when that version passes.
 
 ### Two signatures on an update
 

@@ -3,7 +3,7 @@
 | Command | What it does | Needs |
 | :--- | :--- | :--- |
 | `make check` | Names, links, versions, diagrams, dependencies, Clippy | Rust, Python 3 |
-| `make test` | The same, every test, the inputs that the fuzzer kept, and an installation under two prefixes | groff for the layout of the manual pages |
+| `make test` | The same, every test, the inputs that the fuzzer kept, and an installation under two prefixes | Linux, as it starts `flock`; groff for the layout of the manual pages |
 | `make coverage` | Fails when a line of Rust, Python or Bash never runs in a test | the Rust component `llvm-tools` |
 | `make bench` | Fails when reading a name, a list or a version is far slower than it was | |
 | `make complexity` | Fails when a function gets harder to read | rust-code-analysis-cli 0.0.25 |

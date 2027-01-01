@@ -154,6 +154,13 @@ fn a_healthy_computer_answers_and_an_empty_one_says_what_is_missing() {
     ends(&empty, 0, &["status", "status --json"]);
     ends(&empty, 1, &["verify", "verify --json", "bad-cmd"]);
     ends(&empty, 5, &["rollback"]);
+    let (_, said, _) = run_mock(&empty, &["beonux-upgrade", "status"]);
+    for line in ["OS", "Image ID", "Running Version"] {
+        let told = said
+            .lines()
+            .find(|one| one.starts_with(&format!("{line}:")));
+        assert!(told.unwrap().ends_with(" unknown"), "{said}");
+    }
     fs::remove_dir_all(&dir).unwrap();
 }
 

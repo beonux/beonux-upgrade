@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 /// Paths used by the Beonux recovery partition manager.
 #[derive(Debug, Clone)]
 pub struct RecoveryPaths {
-    /// Directory storing the recovery UKI, `version`, and `SHA256SUM`.
+    /// Directory storing the recovery UKI and its checksum, where beonux-recovery looks for them.
     pub recovery_dir: PathBuf,
     /// Directory storing `systemd-boot` loader entries.
     pub efi_entries_dir: PathBuf,
@@ -19,7 +19,7 @@ pub struct RecoveryPaths {
 impl Default for RecoveryPaths {
     fn default() -> Self {
         Self {
-            recovery_dir: PathBuf::from("/recovery"),
+            recovery_dir: PathBuf::from("/efi/EFI/Linux"),
             efi_entries_dir: PathBuf::from("/efi/loader/entries"),
         }
     }
@@ -32,7 +32,7 @@ pub struct RecoveryStatus {
     pub present: bool,
     /// Recorded recovery image version, if present.
     pub version: Option<String>,
-    /// Recorded SHA-256 digest from `SHA256SUM`, if present.
+    /// Recorded SHA-256 digest from `beonux-recovery.sha256`, if present.
     pub sha256_recorded: Option<String>,
     /// Whether the on-disk recovery UKI matches `sha256_recorded`.
     pub checksum_valid: bool,
@@ -44,11 +44,10 @@ pub struct RecoveryStatus {
 pub fn inspect_recovery(paths: &RecoveryPaths) -> RecoveryStatus {
     let image_path = paths.recovery_dir.join("beonux-recovery.efi");
     let present = image_path.is_file();
-    let version = fs::read_to_string(paths.recovery_dir.join("version"))
+    let version = fs::read_to_string(paths.efi_entries_dir.join("beonux-recovery.conf"))
         .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-    let sha256_recorded = fs::read_to_string(paths.recovery_dir.join("SHA256SUM"))
+        .and_then(|entry| version_of_entry(&entry));
+    let sha256_recorded = fs::read_to_string(paths.recovery_dir.join("beonux-recovery.sha256"))
         .ok()
         .and_then(|s| s.split_whitespace().next().map(str::to_string));
 
@@ -66,12 +65,19 @@ pub fn inspect_recovery(paths: &RecoveryPaths) -> RecoveryStatus {
     }
 }
 
+/// The version that a line of the start menu names.
+fn version_of_entry(entry: &str) -> Option<String> {
+    let mut lines = entry.lines().filter_map(|l| l.strip_prefix("version "));
+    lines.next().map(|v| v.trim().to_string())
+}
+
 /// Generate the `systemd-boot` loader entry for the Beonux Recovery image.
 pub fn render_recovery_loader_entry(version: &str) -> String {
     format!(
-        "title   Beonux OS Recovery ({version})\n\
+        "title   Beonux Recovery\n\
          version {version}\n\
-         efi     /EFI/Beonux/beonux-recovery.efi\n"
+         efi     /EFI/Linux/beonux-recovery.efi\n\
+         options rd.beonux.recovery=1 systemd.unit=rescue.target\n"
     )
 }
 
@@ -91,19 +97,17 @@ fn commit_recovery_files(
     source_hash: &str,
     paths: &RecoveryPaths,
 ) -> io::Result<()> {
-    let staging_dir = paths.recovery_dir.join(".staging");
-    fs::create_dir_all(&staging_dir)?;
+    fs::create_dir_all(&paths.recovery_dir)?;
     fs::create_dir_all(&paths.efi_entries_dir)?;
 
-    let staged_file = staging_dir.join("beonux-recovery.efi.part");
+    let staged_file = paths.recovery_dir.join(".beonux-recovery.efi.part");
     fs::copy(source, &staged_file)?;
     verify_staged_recovery_file(&staged_file, source_hash)?;
 
     let final_image = paths.recovery_dir.join("beonux-recovery.efi");
     fs::rename(&staged_file, &final_image)?;
-    fs::write(paths.recovery_dir.join("version"), format!("{version}\n"))?;
     fs::write(
-        paths.recovery_dir.join("SHA256SUM"),
+        paths.recovery_dir.join("beonux-recovery.sha256"),
         format!("{source_hash}  beonux-recovery.efi\n"),
     )?;
     fs::write(
