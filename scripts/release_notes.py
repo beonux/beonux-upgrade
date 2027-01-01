@@ -19,6 +19,8 @@ from pathlib import Path
 
 def highlights(changelog: str, version: str, trial: bool) -> list[str]:
     """The highlights of this version. A trial also takes those that have no version yet."""
+    if not trial and not re.search(rf"^## \[{re.escape(version)}\] - \d{{4}}-\d\d-\d\d$", changelog, re.M):
+        raise SystemExit(f"CHANGELOG.md: the heading of {version} has no day, such as 2026-12-31. Give it its day.")
     wanted = [version] + ["Unreleased"] * trial
     parts = dict(re.findall(r"^## \[([^]]+)\][^\n]*\n(.*?)(?=^## |\Z)", changelog, re.M | re.S))
     section = next((parts[name] for name in wanted if "### Highlights\n" in parts.get(name, "")), "")

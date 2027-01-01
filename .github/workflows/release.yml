@@ -46,6 +46,7 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$(python3 -I scripts/check_versions.py --print)"
           tag=$(gh api "$repository/git/ref/tags/$GITHUB_REF_NAME" --jq 'select(.object.type == "tag").object.sha')
           test "$(gh api "$repository/git/tags/$tag" --jq .verification.verified)" = true
+          gh api "$repository/compare/main...$GITHUB_SHA" --jq .status | grep -qxE 'identical|behind'
           runs=$(gh api "$repository/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq .total_count)
           test "$runs" -gt 0
 

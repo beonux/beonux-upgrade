@@ -39,7 +39,6 @@ All notable changes to this project will be documented in this file.
 - The inputs that the fuzzer kept run with every `cargo test`, for each of the seven targets. The fuzzer also finds a number that is too large now.
 - Remove the copied Lean proofs. No code here was held to them; the originals are in beonux-core, and the rules for updates are proven in beonux-decisions.
 - Rust 1.85, the one of Debian Stable, builds the program. A check holds it.
-- Initial `v0.0.1` release.
 - Check a second signature on updates, with ML-DSA (FIPS 204), before anything is installed. A start file that the signed list does not have is deleted. `apply` ends with status 3 when this signature is the reason. It ends with status 4 when the signature did not arrive.
 - Fix rollback: it no longer moves to a newer version when run a second time.
 - Take the choice of rollback copy from `beonux-decisions`, where Anneal checks it against its proof.
