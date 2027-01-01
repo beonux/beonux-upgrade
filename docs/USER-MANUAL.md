@@ -47,5 +47,7 @@ sudo beonux-upgrade apply --version 0.0.2
 | "The search for an update did not work" | Look whether the computer is online, and try again later |
 | "The version you use now is not kept yet" | Keep it first. Otherwise there would be no way back |
 | "The second signature of this update is not right" | Do not install it by other means. Please [tell us](https://github.com/beonux/beonux-upgrade/security/advisories/new) |
-| "no older, verified copy" | There is nothing to go back to |
+| "There is no older version on this computer" | There is nothing to go back to |
+| "There is no room for the update" | Type `sudo beonux-upgrade clean`, which takes old parts away, and try again |
+| "Another update is at work" | Wait until it has ended. Only one runs at a time |
 | The computer does not start at all | Use [beonux-recovery](https://github.com/beonux/beonux-recovery) from a USB key |
