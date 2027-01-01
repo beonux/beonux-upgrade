@@ -60,7 +60,7 @@
 
 ## Install
 
-The image of Beonux contains both programs. Nothing is released apart from it yet. To build them yourself:
+The image of Beonux contains both programs. [Releases](https://github.com/beonux/beonux-upgrade/releases) holds the files of each version, once there is one. To build them yourself:
 
 ```sh
 git clone https://github.com/beonux/beonux-upgrade.git
