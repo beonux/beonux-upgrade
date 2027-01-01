@@ -7,7 +7,7 @@
 <h1 align="center">beonux-upgrade</h1>
 
 <p align="center">
-  Try a new version of Beonux beside the one you use. Keep it, or go back.
+  Try a new version of Beonux beside the one you use. If it does not start, the computer starts the one before. We have tested this in virtual computers.
 </p>
 
 <p align="center">
@@ -136,7 +136,7 @@ Start with the [Beonux website](https://beonux.com/) for a tour of the desktop, 
 
 | Area | Capability | Status |
 | :--- | :--- | :--- |
-| Updates | Install a version beside this one, try it once, keep it or go back | Tested on a virtual computer |
+| Updates | Install a version beside this one and try it once. If it does not start, the computer starts the one before | Tested on a virtual computer |
 | Signatures | Two of them, by two methods, before anything is written | Tested on a virtual computer |
 | Recovery system | Replace it in one step | Tested; the image does not contain one yet |
 
