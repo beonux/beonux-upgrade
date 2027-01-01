@@ -15,6 +15,8 @@ check:
 	@python3 scripts/check-diagrams.py
 	@bash -n bin/beonux-update scripts/release.sh scripts/try_package.sh
 	@bash -n pkg/arch/PKGBUILD
+	@# GitHub always has shellcheck, and fails without it. Here it runs where it is installed.
+	@if command -v shellcheck >/dev/null; then shellcheck bin/beonux-update scripts/*.sh; fi
 	@python3 -I scripts/check_inventory.py
 	@python3 scripts/check-readme.py
 	@python3 scripts/check-name.py

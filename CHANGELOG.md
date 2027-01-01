@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Highlights
 
 * **Two signatures**: nothing is installed before an OpenPGP signature and one that a quantum computer cannot forge are both right.
-* **A trial for each version**: a new system stays only when it starts well, and otherwise the one before comes back.
+* **A trial for each version**: a new system stays only when it starts well and you keep it, and otherwise the one before comes back.
 * **One window or one command**: `beonux-update` asks in English and French, and `beonux-upgrade` answers scripts in JSON.
 
 ### Changes
