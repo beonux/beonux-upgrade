@@ -150,7 +150,7 @@ show_failed_version() {
 
 trial_entry() {
     # bootctl supplies the entry ID used by firmware. The path retains boot counters.
-    run_priv "$BOOTCTL_BIN" list --json=short | python3 -c '
+    run_priv "$BOOTCTL_BIN" list --json=short | python3 -I -c '
 import json, sys
 from pathlib import Path
 
@@ -174,7 +174,7 @@ detect_booted_entry() {
         json="$(run_priv "$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
         if [ -n "$json" ]; then
             local found
-            found="$(python3 - "$json" <<'PY'
+            found="$(python3 -I - "$json" <<'PY'
 import json, sys
 try:
     entries = json.loads(sys.argv[1])
@@ -201,7 +201,7 @@ confirm_default_entry() {
         local json
         json="$(run_priv "$BOOTCTL_BIN" list --json=short 2>/dev/null || true)"
         if [ -n "$json" ]; then
-            if python3 - "$json" "$expected" <<'PY'
+            if python3 -I - "$json" "$expected" <<'PY'
 import json, sys
 entries = json.loads(sys.argv[1])
 expected = sys.argv[2]

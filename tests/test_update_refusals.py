@@ -70,6 +70,15 @@ class TestUpdateRefusals(unittest.TestCase):
         for english in FRENCH:
             self.assertNotIn(max(english.split("%s"), key=len), done.stdout + done.stderr)
 
+    def test_files_where_the_person_stands_are_never_run(self):
+        """Python looks for its parts in the folder it is started in, and a downloaded one could hold anything."""
+        with tempfile.TemporaryDirectory() as folder:
+            for part in ("json", "pathlib"):
+                (Path(folder) / f"{part}.py").write_text(f"open({str(self.root / 'ran')!r}, 'w').close()\n", encoding="utf-8")
+            for words in ((), ("--try-once",), ("--keep",), ("--rollback",)):
+                subprocess.run(["bash", WRAPPER, *words], env=self.surroundings(), cwd=folder, input="y\n", capture_output=True, text=True, check=False)
+                self.assertFalse((self.root / "ran").exists(), words)
+
     def test_a_strange_version_is_no_update(self):
         """The version goes into the next commands, so it has exactly the form of a release."""
         for version in ("9.0.0-rc1", "9.0.0a", "0.0.2.0", "0.0.3_1", "0.0.2-dev.", "0.0.2 0.0.3"):

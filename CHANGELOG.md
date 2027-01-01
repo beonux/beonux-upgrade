@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changes
 
+- The update window works the same way from every folder that it is started in.
 - Only one change of the versions runs at a time. A second update, started while the first one worked, could delete the half-written start file of the first. It ends with status 7 now.
 - The update window says in plain words what happened and what to do next, whatever goes wrong: no network, no room, a second update, a start menu that does not listen. It showed the words of other programs, or closed without a word when nobody could say which version runs. Those words are in the journal.
 - `beonux-upgrade apply` ends with status 6 when there is no room, and `rollback` with 5 when there is no older version.
