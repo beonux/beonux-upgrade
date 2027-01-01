@@ -12,7 +12,8 @@ use crate::runtime::SystemOps;
 use crate::second_signature::{signed_list, Refusal};
 use crate::slots::{discover_slots, select_rollback_slot};
 use crate::sysupdate::{
-    run_sysupdate_with, set_boot_default_with, trigger_reboot_with, NOTHING_NEW, NOT_THERE,
+    run_sysupdate_with, set_boot_default_with, trigger_reboot_with, NOTHING_NEW, NOT_SIGNED,
+    NOT_THERE,
 };
 use crate::trial::watch;
 use crate::version::{is_plain_version, json_escape, parse_os_release};
@@ -188,8 +189,13 @@ pub(crate) fn run_check<W: Write, E: Write>(
     }
 }
 
-/// Says why nothing was found. Before the first release a person needs no technical lines.
+/// Says why nothing was found: 3 for a signature that is not right, which is no fault of the network.
+/// Before the first release a person needs no technical lines.
 fn fail_check<E: Write>(stderr: &mut E, json: bool, err: &str) -> u8 {
+    if err.contains(NOT_SIGNED) {
+        fail(stderr, "check", err);
+        return 3;
+    }
     if json || !err.contains(NOT_THERE) {
         return fail(stderr, "check", err);
     }

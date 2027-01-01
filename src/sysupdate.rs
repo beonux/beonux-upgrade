@@ -17,6 +17,9 @@ pub(crate) const NOTHING_NEW: &str = "\"available\":null";
 /// How systemd says that the server has no such file. Before the first release that is no fault.
 pub(crate) const NOT_THERE: &str = "failed with code 404";
 
+/// How systemd says that the first signature is not right. It says so in English in every language.
+pub(crate) const NOT_SIGNED: &str = "DOWNLOAD INVALID: Signature verification failed";
+
 /// Locate the `systemd-sysupdate` binary using `ops`.
 pub fn find_sysupdate_bin_with(ops: &dyn SystemOps) -> Option<&'static str> {
     SYSUPDATE_CANDIDATES
@@ -130,6 +133,20 @@ mod tests {
             (code, said.as_str(), why.contains("sd-pull")),
             (1, "", true)
         );
+        // These are the words of systemd 263, and the same in every language. Those of gpg differ.
+        let forged = || {
+            answer(
+                "",
+                "gpg: Keine passende Signatur\nDOWNLOAD INVALID: Signature verification failed.\n'(sd-pull)' failed with exit status 1.",
+            )
+        };
+        for words in [
+            &["beonux-upgrade", "check"][..],
+            &["beonux-upgrade", "check", "--json"],
+        ] {
+            let (code, said, why) = check(forged(), words);
+            assert_eq!((code, said.as_str(), why.contains("gpg: ")), (3, "", true));
+        }
         let none = || {
             let address = "https://example.org/SHA256SUMS";
             let lines =

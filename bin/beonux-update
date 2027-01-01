@@ -60,6 +60,7 @@ french() {
         '[ERROR] No update was found. Nothing was changed.') printf '%s' "[ERREUR] Aucune mise à jour trouvée. Rien n’a été modifié." ;;
         '[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.') printf '%s' "[ERREUR] La version actuelle n’est pas encore gardée : aucun retour ne serait possible. Gardez-la d’abord. Rien n’a été modifié." ;;
         '[ERROR] The way back to this version could not be made sure. The update was not installed.') printf '%s' "[ERREUR] Le retour à cette version n’a pas pu être assuré. La mise à jour n’a pas été installée." ;;
+        '[ERROR] The signature of this update is not right. The update was not installed.') printf '%s' "[ERREUR] La signature de cette mise à jour n’est pas valable. La mise à jour n’a pas été installée." ;;
         '[ERROR] The second signature of this update is not right. The update was not installed.') printf '%s' "[ERREUR] La seconde signature de cette mise à jour n’est pas valable. La mise à jour n’a pas été installée." ;;
         '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.') printf '%s' "[ERREUR] Les signatures de cette mise à jour n’ont pas pu être téléchargées. La mise à jour n’a pas été installée. Réessayez plus tard." ;;
         'Getting the update. This can take some minutes. Keep this window open.') printf '%s' "Téléchargement de la mise à jour. Cela peut prendre quelques minutes. Laissez cette fenêtre ouverte." ;;
@@ -243,6 +244,9 @@ case "$MODE" in
         if [ "$status" -eq 5 ]; then
             say 'There are no updates yet. Nothing was changed.'
             exit 0
+        elif [ "$status" -eq 3 ]; then
+            say '[ERROR] The signature of this update is not right. The update was not installed.' >&2
+            exit 3
         elif [ "$status" -ne 0 ]; then
             say '[ERROR] The search for an update did not work. Nothing was changed. Try again later.' >&2
             exit 1
