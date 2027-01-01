@@ -38,7 +38,7 @@ sudo beonux-upgrade apply --version 0.0.2
 | What is the newest version made of? | `beonux-upgrade parts` |
 | Did this computer start well? | `sudo beonux-upgrade verify --json` |
 
-`man beonux-upgrade` lists every command and what each number at the end means.
+`beonux-upgrade --help` lists every command. On other systems `man beonux-upgrade` also says what each number at the end means; Beonux itself has no `man`.
 
 ## When something goes wrong
 

@@ -204,7 +204,7 @@ sudo beonux-upgrade verify
 beonux-upgrade rollback --dry-run
 ```
 
-`man beonux-upgrade` and `man beonux-update` have every command and option.
+`beonux-upgrade --help` and `beonux-update --help` name every command and option. The manual pages say the same on other systems; Beonux itself has no `man`.
 
 ---
 
