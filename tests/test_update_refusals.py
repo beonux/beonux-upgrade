@@ -13,10 +13,11 @@ FRENCH = dict(re.findall(r"""^        '(.+)'\) printf '%s' "(.+)" ;;$""", WRAPPE
 NOW, NEXT = "beonux_0.0.1.efi", "beonux_0.0.2.efi"
 # Stand-ins for the programs of the system. Each writes down what it was asked to change.
 PROGRAMS = {
-    "bootctl": 'if [ "$1" = list ]; then cat "$ROOT/entries"; else echo "bootctl $*" >> "$ROOT/log"; fi',
-    "upgrade": 'case "$1" in check) [ "$OFFER" != offline ] || exit 1; [ "$OFFER" != unreleased ] || exit 5; echo "$OFFER";; *) echo "upgrade $*" >> "$ROOT/log";; esac',
+    "bootctl": 'if [ "$1" = list ]; then cat "$ROOT/entries"; elif [ "$1" = "$BROKEN" ]; then echo "raw words" >&2; exit 1; else echo "bootctl $*" >> "$ROOT/log"; fi',
+    "upgrade": 'case "$1" in check) [ "$OFFER" != offline ] || exit 1; [ "$OFFER" != unreleased ] || exit 5; echo "$OFFER";; "$BROKEN") echo "raw words" >&2; exit "$STATUS";; *) echo "upgrade $*" >> "$ROOT/log";; esac',
     # Like the real one, it refuses "good" when the version that runs is not on trial.
-    "bless": 'case "$1 $TRIAL" in "status no") echo clean;; status*) echo indeterminate;; "good no") exit 1;; *) echo "bless $*" >> "$ROOT/log";; esac',
+    "bless": 'case "$1 $TRIAL" in "status no") echo clean;; status*) echo indeterminate;; "good no") exit 1;; "$BROKEN"*) echo "raw words" >&2; exit 1;; *) echo "bless $*" >> "$ROOT/log";; esac',
+    "logger": 'cat >> "$ROOT/journal"',
     "sudo": 'echo "sudo $1" >> "$ROOT/log"; exec "$@"',
     "id": "echo 1000",
     "mise": 'echo "mise $*" >> "$ROOT/log"',
@@ -46,7 +47,7 @@ class TestUpdateRefusals(unittest.TestCase):
 
     def surroundings(self, language="en_GB.UTF-8"):
         """Its files, its programs and its language."""
-        return {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "ROOT": str(self.root), "OFFER": "0.0.2", "TRIAL": "yes",
+        return {**os.environ, "PATH": f"{self.root}:{os.environ['PATH']}", "ROOT": str(self.root), "OFFER": "0.0.2", "TRIAL": "yes", "BROKEN": "-", "STATUS": "1",
                 "LC_ALL": language, "BEONUX_EFI_DIR": str(self.root), "BEONUX_NO_SUDO": "1", "BEONUX_BOOTCTL_BIN": "bootctl",
                 "BEONUX_UPGRADE_BIN": "upgrade", "BEONUX_BLESS_BIN": "bless"}
 
@@ -78,12 +79,8 @@ class TestUpdateRefusals(unittest.TestCase):
 
     def test_a_missing_program_is_named_and_nothing_changes(self):
         """The updater, the start program, and the one that keeps a version."""
-        for words, name, text in (
-            ("--try-once", "BEONUX_UPGRADE_BIN", "[ERROR] %s binary not found."),
-            ("--try-once", "BEONUX_BOOTCTL_BIN", "[ERROR] %s binary not found; cannot arm single-boot oneshot trial."),
-            ("--keep", "BEONUX_BLESS_BIN", "[ERROR] %s not found; cannot bless current boot slot."),
-            ("--keep", "BEONUX_BOOTCTL_BIN", "[ERROR] %s not found; cannot pin default boot entry."),
-        ):
+        text = "[ERROR] A part of this version is missing (%s). Nothing was changed. Choose the version before in the start menu."
+        for words, name in (("--try-once", "BEONUX_UPGRADE_BIN"), ("--try-once", "BEONUX_BOOTCTL_BIN"), ("--keep", "BEONUX_BLESS_BIN"), ("--keep", "BEONUX_BOOTCTL_BIN")):
             with self.subTest(words=words, name=name):
                 self.told(text, words, **{name: "not-there"})
         self.assertEqual(self.log(), [])
@@ -116,10 +113,54 @@ class TestUpdateRefusals(unittest.TestCase):
     def test_an_update_that_left_no_start_entry_is_not_armed(self):
         """The new version is installed, but the next start stays with the old one."""
         self.entries({"id": NOW, "path": NOW, "isSelected": True, "isDefault": True})
-        done = self.window("--try-once")
-        self.assertIn("Expected exactly one bootable trial for beonux_0.0.2", done.stderr)
-        self.assertNotIn("Restart to try it", done.stdout)
-        self.assertEqual((done.returncode != 0, [line for line in self.log() if "oneshot" in line]), (True, []))
+        text = "[ERROR] The update is installed, but it cannot be tried at the next start. This version stays. Try again."
+        self.told(text, "--try-once")
+        self.assertIn("Expected exactly one bootable trial for beonux_0.0.2", self.journal())
+        self.assertEqual([line for line in self.log() if "oneshot" in line], [])
+
+    def journal(self):
+        """What the programs said, once it is there. It is written beside the window."""
+        path = self.root / "journal"
+        for _ in range(100):
+            if path.exists() and path.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.02)
+        return path.read_text(encoding="utf-8")
+
+    def test_each_failure_ends_in_plain_words(self):
+        """No network, no room, two at once, and programs that refuse. Their own words are for the journal."""
+        arrived = "[ERROR] The update did not arrive whole, and was not installed. This version stays. Look whether the computer is online, and try again."
+        busy = "[ERROR] Another update is at work. Nothing was changed here. Wait until it has ended."
+        for words, broken, status, text in (
+            ("--try-once", "apply", 1, arrived),
+            ("--try-once", "apply", 3, "[ERROR] The second signature of this update is not right. The update was not installed."),
+            ("--try-once", "apply", 4, "[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later."),
+            ("--try-once", "apply", 6, "[ERROR] There is no room for the update. This version stays. Type sudo beonux-upgrade clean in a terminal, and try again."),
+            ("--try-once", "apply", 7, busy),
+            ("--try-once", "set-oneshot", 1, "[ERROR] The update is installed, but it cannot be tried at the next start. This version stays. Try again."),
+            ("--keep", "good", 1, "[ERROR] This version could not be kept. Restart the computer, and try again."),
+            ("--return-previous", "rollback", 1, "[ERROR] The version before could not be chosen. This version stays. Choose the other one in the start menu when the computer starts."),
+            ("--return-previous", "rollback", 5, "[ERROR] There is no older version on this computer. Nothing was changed."),
+            ("--return-previous", "rollback", 7, busy),
+        ):
+            with self.subTest(words=words, broken=broken, status=status):
+                self.told(text, words, code=status, BROKEN=broken, STATUS=str(status))
+                done = self.window(words, BROKEN=broken, STATUS=str(status))
+                self.assertNotIn("raw words", done.stdout + done.stderr)
+                self.assertIn("raw words", self.journal())
+                (self.root / "journal").unlink()
+
+    def test_a_start_menu_that_does_not_listen_changes_nothing_more(self):
+        """The old version is the default already, or else the update stops."""
+        self.entries({"id": NOW, "isSelected": True}, {"id": NEXT, "isDefault": True})
+        self.told("[ERROR] The way back to this version could not be made sure. The update was not installed.", "--try-once", BROKEN="set-default")
+        self.assertEqual(self.log(), [])
+
+    def test_a_computer_that_does_not_know_its_version_says_so(self):
+        """It ended without a word."""
+        self.entries()
+        self.told("[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.", "--try-once")
+        self.assertEqual(self.log(), [])
 
     def test_a_version_that_cannot_be_kept_says_why(self):
         """Nobody knows which one runs, its start file is gone, or another one would start."""

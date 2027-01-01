@@ -4,6 +4,8 @@
 #![deny(clippy::all)]
 #![warn(missing_docs)]
 
+/// Only one change of the versions at a time.
+pub mod alone;
 /// What an update may bring, and what it brought.
 pub mod arrival;
 /// CLI argument parsing for `beonux-upgrade`.

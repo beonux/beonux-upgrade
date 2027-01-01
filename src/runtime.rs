@@ -52,6 +52,8 @@ impl SystemOps for HostOps {
     fn exec(&self, bin: &str, args: &[&str]) -> Result<CmdResult, String> {
         let output = ProcCommand::new(bin)
             .args(args)
+            // We read a few of their words, which the language of the person would change.
+            .env("LC_ALL", "C.UTF-8")
             .output()
             .map_err(|e| format!("failed to execute {bin}: {e}"))?;
         Ok(CmdResult {

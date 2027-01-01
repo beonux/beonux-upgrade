@@ -92,8 +92,24 @@ Nothing was installed or printed.
 .B 5
 There is no newer list of parts yet, or
 .B check
-found that nothing is released yet.
+found that nothing is released yet, or
+.B rollback
+found no older version.
+.TP
+.B 6
+There is no room for the update.
+.TP
+.B 7
+Another change of the versions is at work, and nothing was done here.
+.TP
+.B 66
+You may not change the versions.
+Use
+.BR sudo (8).
 .SH FILES
+.TP
+.I /run/beonux\-upgrade.lock
+Held while a version is installed, chosen or removed, so that two changes never meet.
 .TP
 .I /etc/beonux/update\-key.pem
 The public key for the second signature, if it is not the one of the system in

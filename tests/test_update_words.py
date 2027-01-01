@@ -51,7 +51,7 @@ class TestUpdateWords(unittest.TestCase):
         """Also those that a test cannot bring about. A place for a name stays in both."""
         text = WRAPPER.read_text(encoding="utf-8")
         table = dict(re.findall(r'''^        '(.+)'\) printf '%s' "(.+)" ;;$''', text, re.MULTILINE))
-        said = set(re.findall(r"\bsay '([^']+)'", text))
+        said = set(re.findall(r"\b(?:say|refuse) '([^']+)'", text))
         self.assertGreater(len(said), 20)
         self.assertEqual(said, set(table))
         for english, french in table.items():

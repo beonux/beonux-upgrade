@@ -152,11 +152,8 @@ fn a_healthy_computer_answers_and_an_empty_one_says_what_is_missing() {
     ends(&computer(&dir), 0, &asked);
     let empty = MockOps::new(&dir.join("empty"));
     ends(&empty, 0, &["status", "status --json"]);
-    ends(
-        &empty,
-        1,
-        &["verify", "verify --json", "rollback", "bad-cmd"],
-    );
+    ends(&empty, 1, &["verify", "verify --json", "bad-cmd"]);
+    ends(&empty, 5, &["rollback"]);
     fs::remove_dir_all(&dir).unwrap();
 }
 

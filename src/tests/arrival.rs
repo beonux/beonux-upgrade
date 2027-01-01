@@ -280,3 +280,18 @@ fn an_update_restarts_only_when_it_is_installed() {
     desk.broken = "systemctl reboot";
     assert_eq!(desk.run(&whole).0, 1);
 }
+
+#[test]
+fn each_kind_of_refusal_has_a_status_of_its_own() {
+    let full = "systemd-sysupdate failed: Failed to write: No space left on device";
+    for (refusal, status) in [
+        (Refusal::Failed("broke off".into()), 1),
+        (Refusal::NotSigned("wrong".into()), 3),
+        (Refusal::NotFetched("offline".into()), 4),
+        (Refusal::Failed(full.into()), 6),
+    ] {
+        let mut said = Vec::new();
+        assert_eq!(crate::commands::refuse(&mut said, &refusal), status);
+        assert!(!said.is_empty());
+    }
+}

@@ -52,6 +52,8 @@ which counts more.
 .TP
 .BR LC_ALL ", " LC_MESSAGES ", " LANG
 The language.
+.SH FILES
+What the programs of the system say about a fault is in the journal, under the name beonux\-update.
 .SH EXIT STATUS
 .TP
 .B 0
@@ -63,6 +65,15 @@ It is not, and the reason is on the standard error.
 .BR 3 ", " 4
 A signature of the update is not right, or did not arrive.
 Nothing was installed.
+.TP
+.B 5
+There is no older version to go back to.
+.TP
+.B 6
+There is no room for the update.
+.TP
+.B 7
+Another update is at work.
 .SH EXAMPLES
 .EX
 beonux\-update

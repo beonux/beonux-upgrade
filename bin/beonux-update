@@ -47,8 +47,14 @@ french() {
         'Your files stay as they are when you update or go back.') printf '%s' "Vos fichiers restent tels quels quand vous mettez à jour ou revenez en arrière." ;;
         'Version %s did not start well on this computer. It is not offered again; the next one is.') printf '%s' "La version %s n’a pas bien démarré sur cet ordinateur. Elle n’est plus proposée ; la suivante le sera." ;;
         'Your files stay as they are. An app may not read files that its newer version has changed.') printf '%s' "Vos fichiers restent tels quels. Une app peut ne pas lire les fichiers que sa version plus récente a modifiés." ;;
-        '[ERROR] %s binary not found.') printf '%s' "[ERREUR] Le programme %s est introuvable." ;;
-        '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.') printf '%s' "[ERREUR] Le programme %s est introuvable : la mise à jour ne peut pas être essayée." ;;
+        '[ERROR] A part of this version is missing (%s). Nothing was changed. Choose the version before in the start menu.') printf '%s' "[ERREUR] Il manque une partie de cette version (%s). Rien n’a été modifié. Choisissez la version précédente dans le menu de démarrage." ;;
+        '[ERROR] The update did not arrive whole, and was not installed. This version stays. Look whether the computer is online, and try again.') printf '%s' "[ERREUR] La mise à jour n’est pas arrivée en entier et n’a pas été installée. Cette version reste. Vérifiez que l’ordinateur est en ligne, puis réessayez." ;;
+        '[ERROR] There is no room for the update. This version stays. Type sudo beonux-upgrade clean in a terminal, and try again.') printf '%s' "[ERREUR] Il n’y a pas de place pour la mise à jour. Cette version reste. Tapez sudo beonux-upgrade clean dans un terminal, puis réessayez." ;;
+        '[ERROR] Another update is at work. Nothing was changed here. Wait until it has ended.') printf '%s' "[ERREUR] Une autre mise à jour est en cours. Rien n’a été modifié ici. Attendez qu’elle soit terminée." ;;
+        '[ERROR] The update is installed, but it cannot be tried at the next start. This version stays. Try again.') printf '%s' "[ERREUR] La mise à jour est installée, mais elle ne peut pas être essayée au prochain démarrage. Cette version reste. Réessayez." ;;
+        '[ERROR] This version could not be kept. Restart the computer, and try again.') printf '%s' "[ERREUR] Cette version n’a pas pu être gardée. Redémarrez l’ordinateur, puis réessayez." ;;
+        '[ERROR] There is no older version on this computer. Nothing was changed.') printf '%s' "[ERREUR] Il n’y a pas de version plus ancienne sur cet ordinateur. Rien n’a été modifié." ;;
+        '[ERROR] The version before could not be chosen. This version stays. Choose the other one in the start menu when the computer starts.') printf '%s' "[ERREUR] La version précédente n’a pas pu être choisie. Cette version reste. Choisissez l’autre dans le menu au démarrage de l’ordinateur." ;;
         '[ERROR] The search for an update did not work. Nothing was changed. Try again later.') printf '%s' "[ERREUR] La recherche de mise à jour n’a pas fonctionné. Rien n’a été modifié. Réessayez plus tard." ;;
         'There are no updates yet. Nothing was changed.') printf '%s' "Il n’y a pas encore de mise à jour. Rien n’a été modifié." ;;
         '[ERROR] No update was found. Nothing was changed.') printf '%s' "[ERREUR] Aucune mise à jour trouvée. Rien n’a été modifié." ;;
@@ -61,8 +67,6 @@ french() {
         'Press Return to close this window.') printf '%s' "Appuyez sur Entrée pour fermer cette fenêtre." ;;
         'Version %s is ready. Restart to try it.') printf '%s' "La version %s est prête. Redémarrez pour l’essayer." ;;
         'If you do not keep it there, the computer returns to this version at the restart after it.') printf '%s' "Si vous ne la gardez pas, l’ordinateur revient à la version actuelle au redémarrage suivant." ;;
-        '[ERROR] %s not found; cannot bless current boot slot.') printf '%s' "[ERREUR] %s est introuvable : cette version ne peut pas être gardée." ;;
-        '[ERROR] %s not found; cannot pin default boot entry.') printf '%s' "[ERREUR] %s est introuvable : cette version ne peut pas être gardée." ;;
         '[ERROR] It is not known which version this computer started. Nothing was changed.') printf '%s' "[ERREUR] La version démarrée est inconnue. Rien n’a été modifié." ;;
         '[ERROR] The start file of this version is missing, so it cannot be kept.') printf '%s' "[ERREUR] Le fichier de démarrage de cette version manque : elle ne peut pas être gardée." ;;
         '[ERROR] Another version would still start, so this one is not kept (%s).') printf '%s' "[ERREUR] Une autre version démarrerait encore : celle-ci n’est pas gardée (%s)." ;;
@@ -96,6 +100,16 @@ done
 forget_early_keys() {
     [ -t 0 ] || return 0
     while read -r -s -t 0.05 -n 4096 _; do :; done
+}
+
+# What a program says about a fault helps who repairs it, and not the person in front of the window.
+to_journal() {
+    if command -v logger >/dev/null 2>&1; then logger -t beonux-update; else cat >/dev/null; fi
+}
+
+refuse() {
+    say "$@" >&2
+    exit 1
 }
 
 run_priv() {
@@ -217,15 +231,15 @@ case "$MODE" in
             exit 0
         fi
         if ! command -v "$UPGRADE_BIN" >/dev/null 2>&1; then
-            say '[ERROR] %s binary not found.' "${UPGRADE_BIN}" >&2
+            say '[ERROR] A part of this version is missing (%s). Nothing was changed. Choose the version before in the start menu.' "${UPGRADE_BIN}" >&2
             exit 1
         fi
         if ! command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
-            say '[ERROR] %s binary not found; cannot arm single-boot oneshot trial.' "${BOOTCTL_BIN}" >&2
+            say '[ERROR] A part of this version is missing (%s). Nothing was changed. Choose the version before in the start menu.' "${BOOTCTL_BIN}" >&2
             exit 1
         fi
         status=0
-        VERSION="$(run_priv "$UPGRADE_BIN" check)" || status=$?
+        VERSION="$(run_priv "$UPGRADE_BIN" check 2> >(to_journal))" || status=$?
         if [ "$status" -eq 5 ]; then
             say 'There are no updates yet. Nothing was changed.'
             exit 0
@@ -237,7 +251,7 @@ case "$MODE" in
             say '[ERROR] No update was found. Nothing was changed.' >&2
             exit 1
         fi
-        BOOTED_ENTRY="$(detect_booted_entry)"
+        BOOTED_ENTRY="$(detect_booted_entry || true)"
         if [[ ! "$BOOTED_ENTRY" =~ ^(beonux(-[[:alnum:]-]+)?)_[[:alnum:]._-]+\.efi$ ]] ||
            ! run_priv test -f "${EFI_DIR}/EFI/Linux/${BOOTED_ENTRY}"; then
             say '[ERROR] The version you use now is not kept yet, so there would be no way back. Keep it first. Nothing was changed.' >&2
@@ -245,20 +259,23 @@ case "$MODE" in
         fi
         IMAGE_ID="${BASH_REMATCH[1]}"
         # Explicitly retain the current default before a newer version appears.
-        run_priv "$BOOTCTL_BIN" set-default "$BOOTED_ENTRY"
+        run_priv "$BOOTCTL_BIN" set-default "$BOOTED_ENTRY" 2> >(to_journal) || true
         confirm_default_entry "$BOOTED_ENTRY" || { say '[ERROR] The way back to this version could not be made sure. The update was not installed.' >&2; exit 1; }
         say 'Getting the update. This can take some minutes. Keep this window open.'
-        run_priv "$UPGRADE_BIN" apply --version "$VERSION" || {
+        run_priv "$UPGRADE_BIN" apply --version "$VERSION" 2> >(to_journal) || {
             status=$?
-            # Only these two statuses are about the second signature.
+            # The manual page of beonux-upgrade has these statuses.
             case "$status" in
                 3) say '[ERROR] The second signature of this update is not right. The update was not installed.' >&2 ;;
                 4) say '[ERROR] The signatures of this update could not be fetched. The update was not installed. Try again later.' >&2 ;;
+                6) say '[ERROR] There is no room for the update. This version stays. Type sudo beonux-upgrade clean in a terminal, and try again.' >&2 ;;
+                7) say '[ERROR] Another update is at work. Nothing was changed here. Wait until it has ended.' >&2 ;;
+                *) say '[ERROR] The update did not arrive whole, and was not installed. This version stays. Look whether the computer is online, and try again.' >&2 ;;
             esac
             exit "$status"
         }
-        CANDIDATE="$(trial_entry "${IMAGE_ID}_${VERSION}")"
-        run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE"
+        CANDIDATE="$(trial_entry "${IMAGE_ID}_${VERSION}" 2> >(to_journal))" && run_priv "$BOOTCTL_BIN" set-oneshot "$CANDIDATE" 2> >(to_journal) ||
+            refuse '[ERROR] The update is installed, but it cannot be tried at the next start. This version stays. Try again.'
         say 'Version %s is ready. Restart to try it.' "${VERSION}"
         say 'If you do not keep it there, the computer returns to this version at the restart after it.'
         exit 0
@@ -271,11 +288,11 @@ case "$MODE" in
         fi
         [[ -n "${BEONUX_BLESS_BIN:-}" || ! -x /usr/lib/systemd/systemd-bless-boot ]] || BLESS_BIN=/usr/lib/systemd/systemd-bless-boot
         if ! command -v "$BLESS_BIN" >/dev/null 2>&1; then
-            say '[ERROR] %s not found; cannot bless current boot slot.' "${BLESS_BIN}" >&2
+            say '[ERROR] A part of this version is missing (%s). Nothing was changed. Choose the version before in the start menu.' "${BLESS_BIN}" >&2
             exit 1
         fi
         if ! command -v "$BOOTCTL_BIN" >/dev/null 2>&1; then
-            say '[ERROR] %s not found; cannot pin default boot entry.' "${BOOTCTL_BIN}" >&2
+            say '[ERROR] A part of this version is missing (%s). Nothing was changed. Choose the version before in the start menu.' "${BOOTCTL_BIN}" >&2
             exit 1
         fi
         BOOTED_ENTRY="$(detect_booted_entry || true)"
@@ -285,14 +302,15 @@ case "$MODE" in
         fi
         # "clean" is a version that passed its trial before, such as an older one that was started by hand.
         # There is nothing to approve then, and "good" would fail.
-        [ "$(run_priv "$BLESS_BIN" status)" = clean ] || run_priv "$BLESS_BIN" good
+        [ "$(run_priv "$BLESS_BIN" status 2> >(to_journal))" = clean ] || run_priv "$BLESS_BIN" good 2> >(to_journal) ||
+            refuse '[ERROR] This version could not be kept. Restart the computer, and try again.'
         # After blessing, strip any +<tries>(-<done>) counter from the entry ID if present.
         PIN_ENTRY="$(printf '%s' "$BOOTED_ENTRY" | sed -E 's/\+[0-9]+(-[0-9]+)?(\.efi)$/\2/')"
         if ! run_priv test -f "${EFI_DIR}/EFI/Linux/${PIN_ENTRY}"; then
             say '[ERROR] The start file of this version is missing, so it cannot be kept.' >&2
             exit 1
         fi
-        run_priv "$BOOTCTL_BIN" set-default "$PIN_ENTRY"
+        run_priv "$BOOTCTL_BIN" set-default "$PIN_ENTRY" 2> >(to_journal) || true
         if ! confirm_default_entry "$PIN_ENTRY"; then
             say '[ERROR] Another version would still start, so this one is not kept (%s).' "${PIN_ENTRY}" >&2
             exit 1
@@ -307,7 +325,15 @@ case "$MODE" in
             echo "[dry-run] ${UPGRADE_BIN} rollback"
             exit 0
         fi
-        run_priv "$UPGRADE_BIN" rollback
+        run_priv "$UPGRADE_BIN" rollback 2> >(to_journal) || {
+            status=$?
+            case "$status" in
+                5) say '[ERROR] There is no older version on this computer. Nothing was changed.' >&2 ;;
+                7) say '[ERROR] Another update is at work. Nothing was changed here. Wait until it has ended.' >&2 ;;
+                *) say '[ERROR] The version before could not be chosen. This version stays. Choose the other one in the start menu when the computer starts.' >&2 ;;
+            esac
+            exit "$status"
+        }
         say 'The version before starts from now on. Restart to use it.'
         exit 0
         ;;
@@ -336,8 +362,8 @@ case "$action" in
     ""|4) exit 0 ;;
     5)
         if (( DRY_RUN )); then echo "[dry-run] Refresh developer tools and search index"; exit 0; fi
-        if command -v mise >/dev/null; then mise upgrade --yes; fi
-        if command -v beonux-search >/dev/null; then beonux-search --reindex; fi
+        if command -v mise >/dev/null; then mise upgrade --yes || status=$?; fi
+        if command -v beonux-search >/dev/null; then beonux-search --reindex || status=$?; fi
         ;;
     *) say 'Type a number from 1 to 5.' >&2; status=1 ;;
 esac

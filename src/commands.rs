@@ -255,11 +255,16 @@ fn install_signed(
     }
 }
 
-/// Say why the update is not installed: 3 for a signature that is not right, 4 for one that did not arrive.
-fn refuse<E: Write>(stderr: &mut E, refusal: &Refusal) -> u8 {
+/// How the system says that a disk or a partition is full.
+const FULL: &str = "No space left on device";
+
+/// Say why the update is not installed: 3 for a signature that is not right, 4 for one that did not arrive,
+/// 6 when there is no room.
+pub(crate) fn refuse<E: Write>(stderr: &mut E, refusal: &Refusal) -> u8 {
     let (status, why) = match refusal {
         Refusal::NotSigned(why) => (3, why),
         Refusal::NotFetched(why) => (4, why),
+        Refusal::Failed(why) if why.contains(FULL) => (6, why),
         Refusal::Failed(why) => (1, why),
     };
     fail(stderr, "apply", why);
@@ -278,7 +283,8 @@ pub(crate) fn run_rollback<W: Write, E: Write>(
     let Some(target) = select_rollback_slot(&slots, &image_id, &current_ver) else {
         let reason =
             format!("no older, verified copy of {image_id} to go back to (running {current_ver})");
-        return fail(stderr, "rollback", &reason);
+        fail(stderr, "rollback", &reason);
+        return 5;
     };
     match set_boot_default_with(ops, &target.filename, dry_run) {
         Ok(msg) => {
