@@ -52,7 +52,7 @@ install: build
 	@install -Dm755 target/release/beonux-upgrade "$(BASE)/bin/beonux-upgrade"
 	@install -Dm755 bin/beonux-update "$(BASE)/bin/beonux-update"
 	@install -Dm644 -t "$(BASE)/share/man/man8" man/beonux-upgrade.8 man/beonux-update.8
-	@install -Dm644 -t "$(BASE)/share/licenses/beonux-upgrade" LICENSES/MIT.txt LICENSES/Apache-2.0.txt
+	@install -Dm644 -t "$(BASE)/share/licenses/beonux-upgrade" LICENSE LICENSES/GPL-3.0-or-later.txt LICENSES/MIT.txt LICENSES/Apache-2.0.txt
 	@install -Dm644 completions/beonux-upgrade.bash "$(BASE)/share/bash-completion/completions/beonux-upgrade"
 	@install -Dm644 completions/beonux-upgrade.fish "$(BASE)/share/fish/vendor_completions.d/beonux-upgrade.fish"
 	@install -Dm644 completions/_beonux-upgrade "$(BASE)/share/zsh/site-functions/_beonux-upgrade"
@@ -74,7 +74,7 @@ uninstall:
 		"$(BASE)/share/zsh/site-functions/_beonux-update" \
 		"$(BASE)/bin/beonux-upgrade" "$(BASE)/bin/beonux-update" \
 		"$(BASE)/share/man/man8/beonux-upgrade.8" "$(BASE)/share/man/man8/beonux-update.8" \
-		"$(BASE)/share/licenses/beonux-upgrade/MIT.txt" "$(BASE)/share/licenses/beonux-upgrade/Apache-2.0.txt" \
+		"$(BASE)/share/licenses/beonux-upgrade/LICENSE" "$(BASE)/share/licenses/beonux-upgrade/GPL-3.0-or-later.txt" "$(BASE)/share/licenses/beonux-upgrade/MIT.txt" "$(BASE)/share/licenses/beonux-upgrade/Apache-2.0.txt" \
 		$(foreach unit,$(OWN_UNITS),"$(UNITS)/$(unit)") \
 		$(foreach file,$(notdir $(wildcard systemd/sysupdate.d/*.transfer)),"$(DESTDIR)/usr/lib/sysupdate.d/$(file)") \
 		$(foreach file,$(notdir $(wildcard systemd/repart.d/*.conf)),"$(DESTDIR)/usr/lib/repart.d/$(file)")
@@ -88,6 +88,7 @@ verify-prefix:
 	@stage="$$(mktemp -d)" && trap 'rm -rf "$$stage"' EXIT && \
 		$(MAKE) --no-print-directory install DESTDIR="$$stage" && \
 		python3 -I scripts/check_install.py "$$stage" "$(PREFIX)" && \
+		cmp LICENSES/GPL-3.0-or-later.txt "$$stage$(PREFIX)/share/licenses/beonux-upgrade/GPL-3.0-or-later.txt" && \
 		python3 -I scripts/check_manual.py man/beonux-upgrade.8 "$$stage$(PREFIX)/bin/beonux-upgrade" && \
 		python3 -I scripts/check_manual.py man/beonux-update.8 "$$stage$(PREFIX)/bin/beonux-update" && \
 		python3 -I scripts/check_completions.py "$$stage$(PREFIX)/bin/beonux-upgrade" && \

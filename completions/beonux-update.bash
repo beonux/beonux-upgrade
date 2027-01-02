@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 _beonux_update() {
     local word=${COMP_WORDS[COMP_CWORD]}
     COMPREPLY=()

@@ -1,6 +1,6 @@
 #compdef beonux-upgrade
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 local -a commands=(
     'status:Show the versions on the disk'
     'check:Look for a newer version'

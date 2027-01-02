@@ -2,6 +2,14 @@ version = 1
 
 [[annotations]]
 path = ["**"]
-precedence = "aggregate"
+precedence = "closest"
 SPDX-FileCopyrightText = "2026 Sebastien Rousseau"
 SPDX-License-Identifier = "MIT OR Apache-2.0"
+
+# The shipped program, systemd units and transfers, completions and user documents.
+[[annotations]]
+path = ["src/**", "bin/**", "systemd/**", "man/**", "completions/**", "Cargo.toml",
+        "README.md", "CITATION.cff", "docs/PACKAGING.md", "docs/USER-MANUAL.md", "LICENSE"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Sebastien Rousseau and Beonux contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"

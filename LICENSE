@@ -1,15 +1,19 @@
-Original Beonux source code in this repository is dual-licensed at your option
-under either:
-
-- The MIT License (LICENSES/MIT.txt)
-- The Apache License, Version 2.0 (LICENSES/Apache-2.0.txt)
+Beonux Upgrade and its installed programs are free software. You may redistribute
+and modify them under the GNU General Public License as published by the Free
+Software Foundation, either version 3 or any later version. The full licence
+is in LICENSES/GPL-3.0-or-later.txt in the source and GPL-3.0-or-later.txt
+beside this notice in the installed package.
 
 SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
-SPDX-License-Identifier: MIT OR Apache-2.0
+SPDX-License-Identifier: GPL-3.0-or-later
 
-Unless you explicitly state otherwise, any contribution intentionally submitted
-for inclusion in this repository shall be dual-licensed as above, without any
-additional terms or conditions.
+The linked beonux-decisions crate is available under the MIT or Apache 2.0
+licence at your choice. Both texts are included with the package. The proofs
+and development tools keep the licences declared in their source files and
+REUSE.toml.
+
+Unless you explicitly state otherwise, a contribution intentionally submitted
+for inclusion is licensed under the terms that apply to the files it changes.
 
 Beonux artwork, icons, logos, and trademarks retain separate terms as documented
 in beonux/beonux-icons.

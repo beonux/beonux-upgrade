@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT OR Apache-2.0 -->
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
 # Packaging beonux-upgrade
 
@@ -31,7 +31,7 @@ The owner's signature, the checksums and the build on GitHub can each be checked
 
 ## Licence
 
-`MIT OR Apache-2.0`, both in `LICENSES/`.
+Beonux Upgrade is licensed under `GPL-3.0-or-later`. The package installs the full text and the MIT and Apache 2.0 texts for the linked beonux-decisions crate.
 
 ## Build it
 

@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 complete -c beonux-update -f
 complete -c beonux-update -l about -d 'Show what this version is made of'
 complete -c beonux-update -l try-once -d 'Install a version and start it once'

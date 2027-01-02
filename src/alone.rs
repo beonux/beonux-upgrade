@@ -79,13 +79,38 @@ mod tests {
             &["x", "status"][..],
             &["x", "apply", "--dry-run"],
             &["x", "rollback", "--dry-run"],
+            &["x", "clean", "--dry-run"],
+            &["x", "recovery", "status"],
+            &[
+                "x",
+                "recovery",
+                "upgrade",
+                "--source",
+                "fixture",
+                "--version",
+                "1",
+                "--dry-run",
+            ],
             &["x", "check"],
             &["x", "nonsense"],
         ] {
             assert_eq!(asked(words, "true", &lock).0, None, "{words:?}");
         }
         assert!(!lock.exists());
-        for words in [&["x", "apply"][..], &["x", "rollback"], &["x", "clean"]] {
+        for words in [
+            &["x", "apply"][..],
+            &["x", "rollback"],
+            &["x", "clean"],
+            &[
+                "x",
+                "recovery",
+                "upgrade",
+                "--source",
+                "fixture",
+                "--version",
+                "1",
+            ],
+        ] {
             assert_eq!(asked(words, "true", &lock), (Some(0), String::new()));
             assert_eq!(asked(words, "false", &lock).0, Some(1));
         }

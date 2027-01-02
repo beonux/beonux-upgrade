@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -170,10 +171,14 @@ fi
             self.assertEqual(state_file.read_text(encoding="utf-8").strip(), "beonux_0.0.2.efi")
             self.assertIn("starts it from now on (beonux_0.0.2.efi)", ok_res.stdout)
 
-    def test_the_package_names_both_licences(self):
-        """The licence of the package is that of the files."""
-        cargo_toml = Path(ROOT, "Cargo.toml").read_text(encoding="utf-8")
-        self.assertIn('license = "MIT OR Apache-2.0"', cargo_toml)
+    def test_the_package_names_the_application_and_library_licences(self):
+        """Cargo names the program, and the package also ships the terms of its linked library."""
+        root = Path(ROOT)
+        manifest = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["package"]["license"], "GPL-3.0-or-later")
+        self.assertIn("license=('GPL-3.0-or-later' 'MIT OR Apache-2.0')", (root / "pkg/arch/PKGBUILD").read_text())
+        for licence in ("GPL-3.0-or-later", "MIT", "Apache-2.0"):
+            self.assertTrue((root / "LICENSES" / f"{licence}.txt").is_file())
 
 
 if __name__ == "__main__":

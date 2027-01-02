@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changes
 
+- Upgrade and its update command are licensed under GPL-3.0-or-later. The package also includes the licence texts for the beonux-decisions library.
+
 - `status` says "unknown" for what the system does not tell. It made up an image and a version where it was not Beonux.
 - An update with a wrong signature is named as such, whichever of the two it is and whenever it is found. The window said that the search did not work, as without a network. `beonux-upgrade check` ends with status 3 then.
 - The update window works the same way from every folder that it is started in.

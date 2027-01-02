@@ -1,5 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 complete -c beonux-upgrade -f
 complete -c beonux-upgrade -n __fish_use_subcommand -a status -d 'Show the versions on the disk'
 complete -c beonux-upgrade -n __fish_use_subcommand -a check -d 'Look for a newer version'
