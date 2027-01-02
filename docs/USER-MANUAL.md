@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 
-# Updates: the manual
+# Beonux Upgrade: user manual
 
 An update puts a new version of Beonux beside the one you use. You try it, and then you keep it or go back. Your files stay as they are.
 

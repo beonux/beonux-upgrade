@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="https://cloudcdn.pro/beonux-shell/v1/images/demo-1200-0.0.1.webp" alt="Beonux Shell on niri. Open the launcher and control centre, then switch from Dusk to Porcelain." width="100%" />
+  <img src="https://cloudcdn.pro/beonux-shell/v1/images/demo-1200-0.0.1.webp" alt="The Beonux desktop: the launcher and the control centre open, then the colours change from dark to light." width="100%" />
 </p>
 
 ---
@@ -87,7 +87,7 @@ sudo beonux-upgrade status           # what runs, and what is on the disk
 beonux-upgrade apply --dry-run       # what an update would do
 ```
 
-[The manual](docs/USER-MANUAL.md) goes through an update step by step.
+[The user manual](docs/USER-MANUAL.md) goes through an update step by step.
 
 ---
 
