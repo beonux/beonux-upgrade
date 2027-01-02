@@ -14,6 +14,7 @@ PROGRAMS = ("bin/beonux-upgrade", "bin/beonux-update")
 UNDER_PREFIX = {
     *PROGRAMS,
     "share/licenses/beonux-upgrade/Apache-2.0.txt",
+    "share/licenses/beonux-upgrade/GPL-3.0-or-later.txt",
     "share/licenses/beonux-upgrade/MIT.txt",
     "share/man/man8/beonux-update.8",
     "share/bash-completion/completions/beonux-upgrade",

@@ -49,7 +49,7 @@ class TestInstallation(unittest.TestCase):
 
     def test_a_whole_installation_passes(self) -> None:
         """All files, and each place that one of them names."""
-        self.assertEqual(self.look(), (0, "installation in /opt/new: 21 files, each place that they name is there\n"))
+        self.assertEqual(self.look(), (0, "installation in /opt/new: 22 files, each place that they name is there\n"))
 
     def test_a_missing_and_a_strange_file_are_named(self) -> None:
         """Both in one line."""

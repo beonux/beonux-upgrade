@@ -170,10 +170,10 @@ fi
             self.assertEqual(state_file.read_text(encoding="utf-8").strip(), "beonux_0.0.2.efi")
             self.assertIn("starts it from now on (beonux_0.0.2.efi)", ok_res.stdout)
 
-    def test_the_package_names_both_licences(self):
+    def test_the_package_names_the_licence_of_the_program(self):
         """The licence of the package is that of the files."""
         cargo_toml = Path(ROOT, "Cargo.toml").read_text(encoding="utf-8")
-        self.assertIn('license = "MIT OR Apache-2.0"', cargo_toml)
+        self.assertIn('license = "GPL-3.0-or-later"', cargo_toml)
 
 
 if __name__ == "__main__":

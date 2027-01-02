@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changes
 
+- Beonux Upgrade is under GPL 3.0 or later, as the other Beonux apps are. Its tests and scripts stay under MIT or Apache 2.0.
 - `status` says "unknown" for what the system does not tell. It made up an image and a version where it was not Beonux.
 - An update with a wrong signature is named as such, whichever of the two it is and whenever it is found. The window said that the search did not work, as without a network. `beonux-upgrade check` ends with status 3 then.
 - The update window works the same way from every folder that it is started in.

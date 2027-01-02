@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-FileCopyrightText: 2026 Sebastien Rousseau and Beonux contributors
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 #
 # beonux-update: Unified A/B update wrapper shipped identically in beonux-core and beonux-upgrade.
 # Supports read-only --about ("About this build"), single-boot --try-once ("Try this update once"),

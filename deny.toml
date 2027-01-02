@@ -7,7 +7,8 @@ ignore = []
 
 [licenses]
 # Licences that fit those of this project. Another one needs the owner's word.
-allow = ["MIT", "Apache-2.0"]
+# The last one is that of the program itself.
+allow = ["MIT", "Apache-2.0", "GPL-3.0-or-later"]
 confidence-threshold = 0.9
 
 [bans]

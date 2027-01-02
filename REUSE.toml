@@ -1,7 +1,17 @@
+# SPDX-FileCopyrightText: 2026 Sebastien Rousseau
+# SPDX-License-Identifier: GPL-3.0-or-later
 version = 1
 
+# Files that cannot or do not name their own licence.
 [[annotations]]
 path = ["**"]
-precedence = "aggregate"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Sebastien Rousseau"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# The tools around the program, which other projects may take.
+[[annotations]]
+path = ["tests/**", "proofs/**", "fuzz/**", "scripts/**", "pkg/**", "completions/**", ".devcontainer/**", ".github/**"]
+precedence = "closest"
 SPDX-FileCopyrightText = "2026 Sebastien Rousseau"
 SPDX-License-Identifier = "MIT OR Apache-2.0"

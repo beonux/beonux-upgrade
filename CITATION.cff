@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: GPL-3.0-or-later
 cff-version: 1.2.0
 title: beonux-upgrade
 message: >-
@@ -20,7 +20,5 @@ keywords:
   - boot
   - rust
   - beonux
-license:
-  - MIT
-  - Apache-2.0
+license: GPL-3.0-or-later
 version: 0.0.1
